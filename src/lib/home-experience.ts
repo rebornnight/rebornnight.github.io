@@ -175,7 +175,7 @@ function drawGlobe() {
     const p = project(place.lat, place.lon);
     const target = p;
     const shown = enter > .97 && p.z >= 0;
-    if (shown && (Math.abs(pinCoords[i].x - target.x) >= .1 || Math.abs(pinCoords[i].y - target.y) >= .1)) {
+    if (shown && (Number.isNaN(pinCoords[i].x) || Math.abs(pinCoords[i].x - target.x) >= .1 || Math.abs(pinCoords[i].y - target.y) >= .1)) {
       pinCoords[i].x = target.x;
       pinCoords[i].y = target.y;
       pins[i].style.left = `${target.x.toFixed(1)}px`;

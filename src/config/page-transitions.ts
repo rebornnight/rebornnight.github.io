@@ -4,5 +4,7 @@ export const pageTransitionNames: Record<string, [string, string]> = {
   work: ["Work", "项目"],
   writing: ["Writing", "文章"],
   about: ["About", "关于"],
+  wechat: ["Wechat", "微信"],
+  qq: ["QQ", "QQ"],
   "404.html": ["Page not found", "页面未找到"]
 };

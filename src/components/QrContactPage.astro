@@ -1,0 +1,91 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  kicker: string;
+  heading: string;
+  note: string;
+  qrSrc: string;
+  qrAlt: string;
+  altHref: string;
+  altLabel: string;
+}
+
+const { title, description, kicker, heading, note, qrSrc, qrAlt, altHref, altLabel } = Astro.props;
+---
+
+<BaseLayout title={title} description={description}>
+  <section class="qr-page shell" aria-labelledby="qr-title">
+    <div class="qr-card" data-reveal>
+      <p class="eyebrow">{kicker}</p>
+      <h1 id="qr-title">{heading}</h1>
+      <p class="qr-note">{note}</p>
+      <figure class="qr-frame">
+        <img src={qrSrc} alt={qrAlt} width="400" height="400" decoding="async" />
+      </figure>
+      <div class="button-row qr-actions">
+        <a class="button button-primary" href="/">Back home →</a>
+        <a class="button" href={altHref}>{altLabel}</a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .qr-page {
+    min-height: calc(100svh - 80px);
+    display: grid;
+    place-items: center;
+    padding-block: clamp(120px, 18vh, 180px) clamp(72px, 10vh, 120px);
+  }
+
+  .qr-card {
+    width: min(440px, 100%);
+    padding: clamp(28px, 4vw, 40px);
+    border: 1px solid var(--line);
+    background: var(--paper);
+    text-align: center;
+  }
+
+  .qr-card .eyebrow {
+    margin: 0 0 12px;
+    color: var(--muted);
+  }
+
+  .qr-card h1 {
+    margin: 0;
+    font-size: clamp(2rem, 4vw, 3rem);
+    font-weight: 500;
+    letter-spacing: -.04em;
+    line-height: 1.1;
+  }
+
+  .qr-note {
+    margin: 12px 0 0;
+    color: var(--muted);
+    font-size: .95rem;
+  }
+
+  .qr-frame {
+    margin: 28px auto 0;
+    width: min(280px, 100%);
+    aspect-ratio: 1;
+    padding: 14px;
+    border: 1px solid var(--line);
+    background: var(--white);
+  }
+
+  .qr-frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .qr-actions {
+    justify-content: center;
+    margin-top: 28px;
+  }
+</style>

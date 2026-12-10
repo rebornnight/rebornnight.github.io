@@ -142,7 +142,7 @@ if (curtain) {
     const curve = innerWidth > 540 ? "10vh" : "5vh";
     void animate(words, [{ opacity: 1 }, { opacity: 0 }], 450, "linear");
     void animate(bottom, [{ height: curve }, { height: "0vh" }], 850, "cubic-bezier(.76,0,.24,1)", 150);
-    const intro = document.querySelector<HTMLElement>(".about-intro, .page-hero-min, .writing-hero");
+    const intro = document.querySelector<HTMLElement>(".about-intro, .page-hero-min, .writing-hero, .qr-card");
     if (intro && !location.hash && scrollY < 40) void animate(intro, [{ translate: "0 60px" }, { translate: "0 0" }], 800, "cubic-bezier(.16,1,.3,1)");
     await animate(screen, [{ transform: "translateY(0)" }, { transform: "translateY(-110%)" }], 800, "cubic-bezier(.76,0,.24,1)");
     if (turn !== generation) return;

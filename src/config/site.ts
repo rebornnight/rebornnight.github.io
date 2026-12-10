@@ -13,13 +13,13 @@ export const siteConfig = {
   locale: "en_US",
   siteUrl: SITE_URL,
   social: {
-    x: "https://x.com/Ansyn_07",
-    github: "https://github.com/7-an",
-    telegram: "https://t.me/Ansyn_7",
+    x: "https://x.com/rebornnigh",
+    github: "https://github.com/rebornnight",
+    telegram: "https://t.me/rebornnight",
     // TODO: 有公开联系邮箱后填入 mailto: 链接；为空时页面不会显示入口。
     email: "",
-    // TODO: 填入微信号后，联系方式区会显示微信图标（点击复制微信号）；为空时不显示。
-    wechat: ""
+    wechat: "/qr-wechat.png",
+    qq: "/qr-qq.png"
   },
   kosx: {
     name: "KOSX.ai",

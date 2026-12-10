@@ -86,8 +86,9 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     let cellHeight = 0;
     let gridCols = 0;
     let gridRows = 0;
-    let grid: string[] = [];
-    let paraCells: boolean[] = [];
+    let gridIdx = new Int16Array(0);
+    let paraCells = new Uint8Array(0);
+    let wordCells = new Uint8Array(0);
     let maskPixels: Uint8ClampedArray | null = null;
     let maskCX = 0;
     let maskCY = 0;
@@ -97,7 +98,10 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     let atlasField: HTMLCanvasElement | null = null;
     let atlasWord: HTMLCanvasElement | null = null;
     let atlasCellWidth = 0;
+    let atlasOffsets = new Float32Array(0);
     let charToIndex = new Map<string, number>();
+    let wordQueue = new Int32Array(0);
+    let wasCleared = false;
     let overprintCount = -1;
     // Word boxes relative to the hero, without their scroll translate. The only
     // per-frame movement is the inline translate3d set by home-experience, so
@@ -146,7 +150,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       gridCols = Math.ceil(viewWidth / cellWidth) + 4;
       gridRows = Math.ceil(viewHeight / cellHeight) + 2;
 
-      // 掩码：离屏逐字母画出巨大的 "ANSYN"（每个字母轻微错位、倾斜，排版不那么规整），
+      // 掩码：离屏逐字母画出巨大的 "rebornnight"（每个字母轻微错位、倾斜，排版不那么规整），
       // 轮廓内的格子用深色字 + 更慢的跳动，名字从字场中显出
       const mask = document.createElement("canvas");
       mask.width = viewWidth;
@@ -165,7 +169,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       maskCtx.fillStyle = "#000";
       const totalWidth = unit * maskSize / 100;
       let cursorX = (viewWidth - totalWidth) / 2;
-      const jitters = [-.02, .21, 0, .13, -.03];  // 各字母纵向错位（em）：N 大沉、S 不动、Y 略沉、尾 N 略抬
+      const jitters = [-.02, .21, 0, .13, -.03];  // 各字母纵向错位（em）
       const tilts = [-2, 1.5, -1.2, 1.8, -1.5];      // 各字母倾斜（度）
       maskLetters.forEach((letter, index) => {
         const letterWidth = letterWidths[index] * maskSize / 100;
@@ -178,7 +182,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       });
       const maskData = maskCtx.getImageData(0, 0, viewWidth, viewHeight).data;
 
-      // 飞行参数：滚动时整幅掩码向视口左上角品牌位缩放平移，粒子字母"变成" Ansyn 标识
+      // 飞行参数：滚动时整幅掩码向视口左上角品牌位缩放平移，粒子字母"变成"品牌标识
       maskPixels = maskData;
       maskCX = viewWidth / 2;
       maskCY = viewHeight / 2;
@@ -189,7 +193,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       // The field animates while the stage is pinned at the viewport top.
       flyTargetYBase = brand.top + brand.height / 2;
 
-      // 段落块：Ansyn 之外的小字按原站排成 4 列段落，段落之间留白；
+      // 段落块：主体之外的小字按原站排成 4 列段落，段落之间留白；
       // 每行末尾随机缩进 0-7 格，模拟自然段落的参差右边缘
       const paraCols = viewWidth < 700
         ? [[.02, .48], [.52, .98]]
@@ -197,7 +201,8 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       const paraBands = viewWidth < 700
         ? [[[.08, .30], [.37, .56], [.63, .95]], [[.08, .34], [.41, .62], [.69, .92]]]
         : [[[.15, .42], [.48, .97]], [[.15, .38], [.44, .62], [.68, .95]], [[.15, .40], [.46, .66], [.72, .93]], [[.15, .36], [.42, .70], [.76, .94]]];
-      paraCells = new Array<boolean>(gridRows * gridCols).fill(false);
+      const totalCells = gridRows * gridCols;
+      paraCells = new Uint8Array(totalCells);
       paraCols.forEach((range, colIndex) => {
         const colStart = Math.floor(range[0] * gridCols);
         const colEnd = Math.floor(range[1] * gridCols);
@@ -207,33 +212,56 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
           for (let row = rowStart; row <= rowEnd; row += 1) {
             const trim = Math.floor(Math.random() * 8);
             for (let col = colStart; col <= colEnd - trim; col += 1) {
-              paraCells[row * gridCols + col] = true;
+              paraCells[row * gridCols + col] = 1;
             }
           }
         });
       });
 
-      // 整格填满宣言文本：字母飞到哪里都有字符可用
-      grid = [];
-      let textPointer = 0;
+      // Precompute static mask hit-map for exit === 0 to avoid per-frame mask math at rest.
+      wordCells = new Uint8Array(totalCells);
       for (let row = 0; row < gridRows; row += 1) {
-        let line = "";
+        const maskRow = Math.round((row + .5) * cellHeight);
+        if (maskRow < 0 || maskRow >= viewHeight) continue;
+        const rowOffset = maskRow * viewWidth;
+        const flatOffset = row * gridCols;
         for (let col = 0; col < gridCols; col += 1) {
-          line += FLUID_TEXT[textPointer % FLUID_TEXT.length];
-          textPointer += 1;
+          const maskCol = Math.round((col + .5) * cellWidth);
+          if (maskCol >= 0 && maskCol < viewWidth && maskData[(rowOffset + maskCol) * 4 + 3] > 100) {
+            wordCells[flatOffset + col] = 1;
+          }
         }
-        grid.push(line);
       }
 
+      // 整格填满宣言文本：字母飞到哪里都有字符可用，并直接存为整数图集索引
       charToIndex = new Map();
-      grid.forEach((gridLine) => {
-        for (const char of gridLine) {
-          if (char !== " " && !charToIndex.has(char)) charToIndex.set(char, charToIndex.size);
+      gridIdx = new Int16Array(totalCells);
+      let textPointer = 0;
+      const textLen = FLUID_TEXT.length;
+      for (let i = 0; i < totalCells; i += 1) {
+        const ch = FLUID_TEXT[textPointer % textLen];
+        textPointer += 1;
+        if (ch === " ") {
+          gridIdx[i] = -1;
+        } else {
+          let idx = charToIndex.get(ch);
+          if (idx === undefined) {
+            idx = charToIndex.size;
+            charToIndex.set(ch, idx);
+          }
+          gridIdx[i] = idx;
         }
-      });
+      }
       atlasCellWidth = Math.ceil(cellWidth) + 2;
+      atlasOffsets = new Float32Array(charToIndex.size);
+      const atlasStride = atlasCellWidth * dpr;
+      for (let i = 0; i < atlasOffsets.length; i += 1) {
+        atlasOffsets[i] = i * atlasStride;
+      }
       atlasField = buildAtlas(font, fontSize, COLOR_FIELD);
       atlasWord = buildAtlas(font, fontSize, COLOR_WORD);
+      wordQueue = new Int32Array(totalCells * 3);
+      wasCleared = false;
 
       const origin = fluidHero.getBoundingClientRect();
       wordBases = foregroundWords.map(word => {
@@ -246,25 +274,47 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
 
     const draw = (now: number, exit: number, reduced: boolean) => {
       if (!fluidCtx || !atlasField || !atlasWord) return;
+      if (exit >= 1 && !reduced) {
+        if (!wasCleared) {
+          fluidCtx.clearRect(0, 0, viewWidth, viewHeight);
+          overprintCtx?.clearRect(0, 0, viewWidth, viewHeight);
+          wasCleared = true;
+        }
+        return;
+      }
+      wasCleared = false;
       fluidCtx.clearRect(0, 0, viewWidth, viewHeight);
       overprintCtx?.clearRect(0, 0, viewWidth, viewHeight);
       // Only a few of the existing field characters cross the large words.
       // Follow the scroll exit exactly from cached boxes plus the current translate.
       const overprintFade = reduced ? 0 : Math.max(0, 1 - exit * 3);
-      const wordBounds = overprintFade > 0 ? foregroundWords.map((word, index) => {
-        const base = wordBases[index], shift = translateYOf(word);
-        return base ? { left: base.left, right: base.right, top: base.top + shift, bottom: base.bottom + shift,
-          opacity: Number(word.style.opacity || 1) } : null;
-      }).filter(bounds => bounds !== null) : [];
+      const wordBounds: { left: number; right: number; top: number; bottom: number; opacity: number }[] = [];
+      let ovMinY = Infinity, ovMaxY = -Infinity;
+      if (overprintCtx && overprintFade > 0) {
+        for (let i = 0; i < foregroundWords.length; i += 1) {
+          const base = wordBases[i];
+          if (!base) continue;
+          const word = foregroundWords[i];
+          const shift = translateYOf(word);
+          const top = base.top + shift;
+          const bottom = base.bottom + shift;
+          if (top < ovMinY) ovMinY = top;
+          if (bottom > ovMaxY) ovMaxY = bottom;
+          wordBounds.push({
+            left: base.left, right: base.right, top, bottom,
+            opacity: Number(word.style.opacity || 1)
+          });
+        }
+      }
       let overprinted = 0;
-      if (exit >= 1 && !reduced) return;
       const time = reduced ? 0 : now * TIME_SCALE;
+      const halfTime = time * .5;
       // 与原站一致：滚动把噪声场垂直推移，跳动图案随滚动流动
       const scrollShift = exit * viewHeight * .05;
       // 滚动觉醒梯度：往下滑字场逐渐「冷静」（原站 threshold 思路）
       const calm = Math.max(0, 1 - exit);
       const fieldStep = STEP * (.25 + .75 * calm);
-      // ANSYN 飞行：滚动一整屏，整幅掩码向左上角品牌位缩放平移；
+      // 品牌字飞行：滚动一整屏，整幅掩码向左上角品牌位缩放平移；
       // 飞行途中字场压暗，让字母成为唯一焦点；到位后粒子淡出、DOM 标识淡入
       const fly = exit;
       const flyEase = fly < .5 ? 4 * fly * fly * fly : 1 - Math.pow(-2 * fly + 2, 3) / 2;
@@ -274,62 +324,109 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       const flyCY = maskCY + (flyTargetYBase - maskCY) * flyEase;
       const wordAlpha = fly < .9 ? 1 : Math.max(0, 1 - (fly - .9) / .1);
       const paraAlpha = 1 - flyEase;
+      const staticMask = exit === 0;
+      const srcAtlasH = cellHeight * dpr;
+      const srcAtlasW = atlasCellWidth * dpr;
+      const drawPara = paraAlpha > 0.002;
+      const drawWord = wordAlpha > 0.002;
+      const checkOverprint = wordBounds.length > 0;
+      let wordQueueLen = 0;
+
+      if (drawPara) fluidCtx.globalAlpha = paraAlpha;
+
       for (let row = 0; row < gridRows; row += 1) {
         const baseY = row * cellHeight;
         const noiseY = (row + scrollShift) * FREQ;
-        const sampleY = ((row + .5) * cellHeight - flyCY) / flyS + maskCY;
-        const maskRow = sampleY >= 0 && sampleY < viewHeight ? Math.round(sampleY) : -1;
+        const flatRow = row * gridCols;
+        const rowInOverprint = checkOverprint && (baseY + cellHeight * .5) >= ovMinY && (baseY + cellHeight * .5) <= ovMaxY;
+        let maskRow = -1;
+        if (!staticMask && maskPixels) {
+          const sampleY = ((row + .5) * cellHeight - flyCY) / flyS + maskCY;
+          if (sampleY >= -.5 && sampleY < viewHeight - .5) maskRow = (sampleY + .5) | 0;
+        }
+        const maskRowOffset = maskRow * viewWidth;
+
         for (let col = 0; col < gridCols; col += 1) {
-          const flat = row * gridCols + col;
+          const flat = flatRow + col;
           let isWord = false;
-          if (maskPixels && maskRow >= 0) {
+          if (staticMask) {
+            isWord = wordCells[flat] === 1;
+          } else if (maskPixels && maskRow >= 0) {
             const sampleX = ((col + .5) * cellWidth - flyCX) / flyS + maskCX;
-            if (sampleX >= 0 && sampleX < viewWidth) {
-              isWord = maskPixels[(maskRow * viewWidth + Math.round(sampleX)) * 4 + 3] > 100;
+            if (sampleX >= -.5 && sampleX < viewWidth - .5) {
+              const maskCol = (sampleX + .5) | 0;
+              isWord = maskPixels[(maskRowOffset + maskCol) * 4 + 3] > 100;
             }
           }
-          if (!isWord && !paraCells[flat]) continue;
-          let char: string;
+          const isPara = !isWord && paraCells[flat] === 1;
+          if (!isWord && !isPara) continue;
+
+          let atlasIndex = -1;
           if (isWord) {
-            // ANSYN 字母区：只和相邻格偶尔换字，取到空格就用回自己的字符
-            // —— 字母始终饱满、微微颤动，在剧烈跳动的字场中自然显出形状
-            const angle = Math.PI * 2 * noise3(col * FREQ, noiseY, time * .5);
+            if (!drawWord && !rowInOverprint) continue;
+            // 字母区：只和相邻格偶尔换字，取到空格就用回自己的字符
+            const angle = Math.PI * 2 * noise3(col * FREQ, noiseY, halfTime);
             const srcCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(angle))));
             const srcRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(angle))));
-            char = grid[srcRow][srcCol];
-            if (char === " ") char = grid[row][col];
+            atlasIndex = gridIdx[srcRow * gridCols + srcCol];
+            if (atlasIndex < 0) atlasIndex = gridIdx[flat];
+            if (atlasIndex < 0) continue;
+            if (drawWord) {
+              wordQueue[wordQueueLen++] = col;
+              wordQueue[wordQueueLen++] = row;
+              wordQueue[wordQueueLen++] = atlasIndex;
+            }
           } else {
+            if (!drawPara && !rowInOverprint) continue;
             const angle = Math.PI * 2 * noise3(col * FREQ, noiseY, time);
             const srcCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(angle) * fieldStep)));
             const srcRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(angle) * fieldStep)));
+            const srcFlat = srcRow * gridCols + srcCol;
             // 段落区只从段落内的格子取字，取到空白这一帧就消失（保持忽隐忽现的跳感）
-            char = paraCells[srcRow * gridCols + srcCol] ? grid[srcRow][srcCol] : " ";
+            if (paraCells[srcFlat] === 0) continue;
+            atlasIndex = gridIdx[srcFlat];
+            if (atlasIndex < 0) continue;
+            if (drawPara) {
+              fluidCtx.drawImage(
+                atlasField,
+                atlasOffsets[atlasIndex], 0, srcAtlasW, srcAtlasH,
+                col * cellWidth - 1, baseY, atlasCellWidth, cellHeight
+              );
+            }
           }
-          if (char === " ") continue;
-          const atlasIndex = charToIndex.get(char);
-          if (atlasIndex === undefined) continue;
-          const atlas = isWord ? atlasWord : atlasField;
-          fluidCtx.globalAlpha = isWord ? wordAlpha : paraAlpha;
-          fluidCtx.drawImage(
-            atlas,
-            atlasIndex * atlasCellWidth * dpr, 0, atlasCellWidth * dpr, cellHeight * dpr,
-            col * cellWidth - 1, baseY, atlasCellWidth, cellHeight
-          );
-          fluidCtx.globalAlpha = 1;
-          const overprintHash = ((col * 73 + row * 139) % 100) / 100;
-          if (overprintCtx && overprintFade > 0 && overprintHash < OVERPRINT_DENSITY) {
-            const x = col * cellWidth, y = baseY + cellHeight / 2;
-            const word = wordBounds.find(bounds => x >= bounds.left && x + cellWidth <= bounds.right && y >= bounds.top && y <= bounds.bottom);
-            if (word) {
-              overprintCtx.globalAlpha = OVERPRINT_OPACITY * overprintFade * word.opacity;
-              overprintCtx.drawImage(atlasField,
-                atlasIndex * atlasCellWidth * dpr, 0, atlasCellWidth * dpr, cellHeight * dpr,
-                x - 1, baseY, atlasCellWidth, cellHeight);
-              overprinted++;
+
+          if (rowInOverprint && overprintCtx && ((col * 73 + row * 139) % 100) * .01 < OVERPRINT_DENSITY) {
+            const x = col * cellWidth, y = baseY + cellHeight * .5;
+            for (let w = 0; w < wordBounds.length; w += 1) {
+              const bounds = wordBounds[w];
+              if (x >= bounds.left && x + cellWidth <= bounds.right && y >= bounds.top && y <= bounds.bottom) {
+                overprintCtx.globalAlpha = OVERPRINT_OPACITY * overprintFade * bounds.opacity;
+                overprintCtx.drawImage(atlasField,
+                  atlasOffsets[atlasIndex], 0, srcAtlasW, srcAtlasH,
+                  x - 1, baseY, atlasCellWidth, cellHeight);
+                overprinted++;
+                break;
+              }
             }
           }
         }
       }
+
+      if (wordQueueLen > 0) {
+        fluidCtx.globalAlpha = wordAlpha;
+        for (let i = 0; i < wordQueueLen; i += 3) {
+          const col = wordQueue[i];
+          const row = wordQueue[i + 1];
+          const atlasIndex = wordQueue[i + 2];
+          fluidCtx.drawImage(
+            atlasWord,
+            atlasOffsets[atlasIndex], 0, srcAtlasW, srcAtlasH,
+            col * cellWidth - 1, row * cellHeight, atlasCellWidth, cellHeight
+          );
+        }
+      }
+      fluidCtx.globalAlpha = 1;
+
       if (overprint && overprinted !== overprintCount) {
         overprintCount = overprinted;
         overprint.dataset.visibleCharacters = String(overprinted);

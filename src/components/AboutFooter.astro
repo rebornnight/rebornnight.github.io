@@ -9,7 +9,7 @@ import { siteConfig } from "../config/site";
     <div class="about-contact-rule"><a class="about-contact-ball" href={siteConfig.social.telegram} target="_blank" rel="noreferrer" data-soft-magnet>Get in touch</a></div>
     <div class="about-contact-links"><a href={siteConfig.social.telegram} target="_blank" rel="noreferrer"><span>Telegram</span><i class="channel-mark" aria-hidden="true"></i></a><a href={siteConfig.social.x} target="_blank" rel="noreferrer"><span>X / @Ansyn_07</span><i class="channel-mark" aria-hidden="true"></i></a></div>
   </div>
-  <div class="about-contact-bottom"><div><span class="about-micro">Version</span><span>{new Date().getFullYear()} © rebornnight</span></div><div><span class="about-micro">Local time</span><span><time data-about-time></time> UTC+08:00</span></div><div class="about-contact-socials"><nav aria-label="Social links"><a href={siteConfig.social.github} target="_blank" rel="noreferrer">GitHub</a></nav></div></div>
+  <div class="about-contact-bottom"><div><span class="about-micro">Version</span><span>{new Date().getFullYear()} © rebornnight</span></div><div><span class="about-micro">Local time</span><span><time data-about-time data-preserve-language></time> UTC+08:00</span></div><div class="about-contact-socials"><nav aria-label="Social links"><a href={siteConfig.social.github} target="_blank" rel="noreferrer">GitHub</a></nav></div></div>
 </footer>
 <script>
   import { initSharedFooter } from "../lib/shared-footer";
@@ -24,7 +24,7 @@ import { siteConfig } from "../config/site";
   @media (prefers-reduced-motion: reduce) { .about-contact * { animation: none !important; transition: none !important; } }
   html[data-reduced] .about-contact * { animation: none !important; transition: none !important; }
   .about-contact { position: relative; display: flex; flex-direction: column; min-height: 100svh; background: var(--ink); color: var(--paper); padding-top: clamp(72px, min(12vw, 18svh), 200px); overflow: hidden; }
-  .about-footer-curve { position: absolute; top: -1px; left: -10%; width: 120%; height: var(--about-curve, clamp(140px, 22svh, 220px)); border-radius: 0 0 50% 50%; background: var(--paper); }
+  .about-footer-curve { position: absolute; top: -1px; left: -10%; width: 120%; height: var(--about-curve, clamp(140px, 22svh, 220px)); border-radius: 0 0 50% 50%; background: var(--paper); transform-origin: top center; transform: scaleY(var(--about-curve-scale, 1)); will-change: transform; }
   .about-contact-inner { width: 100%; max-width: 2000px; padding: 0 16vw; margin-inline: auto; transform: translateY(var(--about-footer-drift, 0px)); }
   .about-contact-heading { display: flex; align-items: center; justify-content: space-between; }
   .about-contact-heading h2 { font-size: clamp(40px, min(6.125vw, 12svh), 122px); line-height: 1.06; }

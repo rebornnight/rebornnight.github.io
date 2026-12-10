@@ -22,26 +22,26 @@ import Header from "./Header.astro";
       <span class="hero-word word-07">System</span>
     </div>
             <canvas class="text-overprint" data-field-overprint aria-hidden="true"></canvas>
-            <span class="hero-clock" data-hero-clock aria-hidden="true">LOCAL --:--</span>
+            <span class="hero-clock" data-hero-clock data-preserve-language aria-hidden="true">LOCAL --:--</span>
             <div class="hero-meta"><span class="hero-meta-center">From high school → real world</span><a class="hero-scroll" href="#current">Scroll ↓</a></div>
           </div>
           <canvas class="earth" data-earth aria-hidden="true"></canvas>
           <div class="globe-input" data-globe-input role="img" tabindex="-1" aria-label="Interactive globe: hover or touch for coordinates; drag within the globe or use the arrow keys to rotate"></div>
           <div class="world-copy" data-world-copy>
             <div class="world-title"><h2 class="world-title-en" lang="en" aria-label="An ongoing experiment in the real world"><span class="title-line" aria-hidden="true"><span>An</span> <span>ongoing</span></span><span class="title-line" aria-hidden="true">experiment</span><span class="title-line" aria-hidden="true"><span>in</span> <span>the</span> <span>real</span></span><span class="title-line" aria-hidden="true">world</span></h2><h2 class="world-title-zh" lang="zh-CN"><span>一场持续进行的</span><span>真实世界</span><span>实验</span></h2></div>
-            <div class="world-time"><span>LOCAL TIME: <b data-world-clock>--:--:--</b></span><span>TIME ZONE: <b>UTC+08:00</b></span></div>
+            <div class="world-time"><span>LOCAL TIME: <b data-world-clock data-preserve-language>--:--:--</b></span><span>TIME ZONE: <b data-preserve-language>UTC+08:00</b></span></div>
             {globeLocations.map((place, index) => <button class="map-pin" data-pin={index} type="button" aria-label={`Open ${place.name} notes`} aria-expanded="false" aria-controls="place-gallery"><i></i><span>{place.name}</span></button>)}
             <div class="world-intro" data-world-intro><p class="intro-english" lang="en">I’m rebornnight, exploring the world with AI. Learning in public, building something real.</p><a class="world-now" href={siteConfig.kosx.url} target="_blank" rel="noopener noreferrer" lang="en"><span>Now at</span><img src="/kosx-logo-black.png" alt={siteConfig.kosx.name} width="2350" height="397" loading="lazy" decoding="async" /></a><div class="place-index" lang="en" aria-label="Places">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-controls="place-gallery">{place.english}</button>)}</div></div>
             <section class="place-gallery" id="place-gallery" data-gallery hidden aria-labelledby="gallery-title">
               <header><div><span data-gallery-english>Chongqing</span><h3 id="gallery-title" data-gallery-title>Chongqing</h3></div><button type="button" data-gallery-close aria-label="Close place notes">×</button></header>
               <div class="photo-deck" data-photo-deck>
                 <div class="photo-back back-two" aria-hidden="true"></div><div class="photo-back back-one" aria-hidden="true"></div>
-                <div class="photo-front" data-photo-front><img data-gallery-image hidden alt="" /><div class="photo-placeholder" data-photo-placeholder><span data-photo-city>CHONGQING</span><strong>ON THE MAP</strong><span class="place-coordinates" data-place-coordinates></span><small>Photos to come.</small></div></div>
+                <div class="photo-front" data-photo-front><img data-gallery-image hidden alt="" /><div class="photo-placeholder" data-photo-placeholder><span data-photo-city>CHONGQING</span><strong>ON THE MAP</strong><span class="place-coordinates" data-place-coordinates data-preserve-language></span><small>Photos to come.</small></div></div>
               </div>
-              <footer data-photo-footer><span data-photo-count aria-live="polite"></span><div data-photo-controls><button type="button" data-photo-prev aria-label="Previous photo">←</button><button type="button" data-photo-next aria-label="Next photo">→</button></div></footer>
+              <footer data-photo-footer><span data-photo-count data-preserve-language aria-live="polite"></span><div data-photo-controls><button type="button" data-photo-prev aria-label="Previous photo">←</button><button type="button" data-photo-next aria-label="Next photo">→</button></div></footer>
               <div class="gallery-places" aria-label="Choose a place">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-pressed="false">{place.name}</button>)}</div>
             </section>
-            <output class="globe-readout" data-readout aria-label="Globe coordinates"><span>LAT <b data-hover-lat>—</b></span><span>LON <b data-hover-lon>—</b></span></output>
+            <output class="globe-readout" data-readout aria-label="Globe coordinates"><span>LAT <b data-hover-lat data-preserve-language>—</b></span><span>LON <b data-hover-lon data-preserve-language>—</b></span></output>
             <p class="map-status" data-map-status hidden role="status"></p>
           </div>
         </div>

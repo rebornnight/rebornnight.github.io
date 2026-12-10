@@ -2,7 +2,7 @@ import { globeLocations } from "../config/globe-locations";
 import { createOriginalHeroField } from "./original-hero-field";
 import { projectGlobe, unprojectGlobe, INITIAL_TILT, createGlobeProjection, prepareGlobePolygons, coastStep } from "./globe-projection";
 import { geoPath } from "d3-geo";
-import type { Polygon, MultiPolygon, LineString } from "geojson";
+import type { Polygon, MultiPolygon, MultiLineString } from "geojson";
 type GeoFeature = { geometry: Polygon | MultiPolygon };
 const journey = document.querySelector<HTMLElement>("[data-journey]")!;
 const stage = document.querySelector<HTMLElement>("[data-stage]")!;
@@ -46,23 +46,41 @@ const photoPlaceholder = document.querySelector<HTMLElement>("[data-photo-placeh
 let galleryAnimation: Animation | null = null, galleryGeneration = 0;
 let returnFocus: HTMLElement | null = null;
 let pinPositions: {x:number;y:number;z:number}[] = [];
-let land: Polygon[] = [];
+let land: MultiPolygon | null = null;
 const mapProjection = createGlobeProjection();
 const mapPath = geoPath(mapProjection, globe);
-const grid: {geometry:LineString; alpha:number}[] = [];
-for (let lat = -75; lat <= 75; lat += 15) {
-  grid.push({geometry:{type:"LineString",coordinates:Array.from({length:361},(_,i)=>[i-180,lat])},alpha:lat === 0 ? .75 : .45});
-}
-for (let lon = -180; lon < 180; lon += 15) {
-  grid.push({geometry:{type:"LineString",coordinates:Array.from({length:181},(_,i)=>[lon,i-90])},alpha:lon % 45 === 0 ? .7 : .4});
+const gridBatches: { geometry: MultiLineString; alpha: number }[] = [];
+{
+  const byAlpha = new Map<number, number[][][]>();
+  const addLine = (coords: number[][], alpha: number) => {
+    let list = byAlpha.get(alpha);
+    if (!list) { list = []; byAlpha.set(alpha, list); }
+    list.push(coords);
+  };
+  for (let lat = -75; lat <= 75; lat += 15) {
+    const coords: number[][] = [];
+    for (let lon = -180; lon <= 180; lon += 5) coords.push([lon, lat]);
+    addLine(coords, lat === 0 ? .75 : .45);
+  }
+  for (let lon = -180; lon < 180; lon += 15) {
+    const coords: number[][] = [];
+    for (let lat = -90; lat <= 90; lat += 5) coords.push([lon, lat]);
+    addLine(coords, lon % 45 === 0 ? .7 : .4);
+  }
+  byAlpha.forEach((coordinates, alpha) => {
+    gridBatches.push({ geometry: { type: "MultiLineString", coordinates }, alpha });
+  });
 }
 let raf = 0, previous = 0, dirty = true, visible = true;
 let sceneDirty = true;
+let globeCleared = false;
+let cachedEarthRect: DOMRect | null = null;
 let lastPaint = -Infinity;
 let lastGeometry = "";
 const copyControls = [...copy.querySelectorAll<HTMLElement>("a,button")];
 let lastCopyPointer = "";
 const pinShown = pins.map(() => null as boolean | null);
+const pinCoords = pins.map(() => ({ x: NaN, y: NaN }));
 
 
 function resize() {
@@ -77,6 +95,8 @@ function resize() {
   lastGeometry = geometry;
   width = nextWidth; canvasTop = nextTop; height = nextHeight; ratio = nextRatio;
   sceneDirty = true;
+  cachedEarthRect = null;
+  globeCleared = false;
   for (const canvas of [earth]) {
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
     canvas.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -96,31 +116,48 @@ function globeGeometry() {
 
 function drawGlobe() {
   if (!globe) return;
-  globe.clearRect(0, 0, width, height);
   const {r, x: cx, y: cy, enter} = globeGeometry();
-  if (enter === 0) return;
+  if (enter === 0) {
+    if (!globeCleared) {
+      globe.clearRect(0, 0, width, height);
+      globeCleared = true;
+      for (let i = 0; i < pins.length; i += 1) {
+        if (pinShown[i] !== false) {
+          pinShown[i] = false;
+          pins[i].style.visibility = "hidden";
+          pins[i].style.pointerEvents = "none";
+          pins[i].tabIndex = -1;
+        }
+      }
+    }
+    return;
+  }
+  globeCleared = false;
+  globe.clearRect(0, 0, width, height);
   const project = (lat: number, lon: number) => {
     const p = projectGlobe(lat, lon, longitude, tilt);
     return {x:cx + p.x * r, y:cy - p.y * r, z:p.z};
   };
+  const enterAlpha = range(enter, 0, .25);
   globe.save();
-  globe.globalAlpha = range(enter, 0, .25);
+  globe.globalAlpha = enterAlpha;
   globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.fillStyle = "#fdfdfd"; globe.fill();
   globe.clip();
   mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(r).translate([cx, cy]);
-  globe.fillStyle = "#dddddd"; globe.strokeStyle = "#909090"; globe.lineWidth = .8;
-  for (const polygon of land) {
-    globe.beginPath(); mapPath(polygon); globe.fill(); globe.stroke();
+  if (land) {
+    globe.fillStyle = "#dddddd"; globe.strokeStyle = "#909090"; globe.lineWidth = .8;
+    globe.beginPath(); mapPath(land); globe.fill(); globe.stroke();
   }
   globe.lineWidth = 1; globe.strokeStyle = "#909090";
-  for (const line of grid) {
-    globe.globalAlpha = range(enter, 0, .25) * line.alpha;
-    globe.beginPath(); mapPath(line.geometry); globe.stroke();
+  for (let i = 0; i < gridBatches.length; i += 1) {
+    const batch = gridBatches[i];
+    globe.globalAlpha = enterAlpha * batch.alpha;
+    globe.beginPath(); mapPath(batch.geometry); globe.stroke();
   }
   globe.restore();
   // Outline is painted last so neither land nor clipping can soften its inner half.
   globe.save();
-  globe.globalAlpha = range(enter, 0, .25);
+  globe.globalAlpha = enterAlpha;
   globe.strokeStyle = "#909090"; globe.lineWidth = 1;
   globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.stroke();
   // Two short registration corners frame the globe, without intercepting pointers.
@@ -136,10 +173,14 @@ function drawGlobe() {
   globe.stroke(); globe.restore();
   pinPositions = globeLocations.map((place, i) => {
     const p = project(place.lat, place.lon);
-    // Red dots stay at their geographic positions; only their text labels are offset.
     const target = p;
     const shown = enter > .97 && p.z >= 0;
-    pins[i].style.left=`${target.x}px`; pins[i].style.top=`${target.y}px`;
+    if (shown && (Math.abs(pinCoords[i].x - target.x) >= .1 || Math.abs(pinCoords[i].y - target.y) >= .1)) {
+      pinCoords[i].x = target.x;
+      pinCoords[i].y = target.y;
+      pins[i].style.left = `${target.x.toFixed(1)}px`;
+      pins[i].style.top = `${target.y.toFixed(1)}px`;
+    }
     if (pinShown[i] !== shown) {
       pinShown[i] = shown;
       pins[i].style.visibility=shown ? "visible" : "hidden";
@@ -201,14 +242,19 @@ function frame(now: number) {
   if (!visible || document.hidden || (!dirty && motion.matches && !focusTarget)) return;
   // Keep touch scrolling responsive while preserving the same time-based motion.
   // Scroll/input dirtiness still paints at the next animation frame.
-  if (compactRendering.matches && !dirty && now - lastPaint < 1000 / 30 - 1) { start(); return; }
+  const idleInterval = compactRendering.matches ? 1000 / 30 - 1 : 1000 / 60 - 1;
+  if (!dirty && !drag && !focusTarget && !sceneDirty && now - lastPaint < idleInterval) { start(); return; }
   lastPaint = now;
   const elapsed = Math.min(50, now - (previous || now));
   previous = now;
   // Read layout before this frame's style writes, so the browser never has to
   // recalculate layout mid-frame. Scene writes never move the earth canvas.
-  const earthRect = hover ? earth.getBoundingClientRect() : null;
-  if (sceneDirty) { updateScene(); sceneDirty = false; }
+  if (sceneDirty) {
+    updateScene();
+    cachedEarthRect = hover ? earth.getBoundingClientRect() : null;
+    sceneDirty = false;
+  }
+  const earthRect = hover ? (cachedEarthRect ?? (cachedEarthRect = earth.getBoundingClientRect())) : null;
   const cursor = drag ? "grabbing" : "grab";
   if (globeInput.style.cursor !== cursor) globeInput.style.cursor = cursor;
   if (focusTarget) {
@@ -331,7 +377,10 @@ function updateClock() {
   document.querySelector<HTMLElement>("[data-world-clock]")!.textContent = new Date().toLocaleTimeString("en-GB",{timeZone:globeLocations[Math.max(0,selectedPlace)].timeZone,hour12:false}); document.querySelector<HTMLElement>("[data-hero-clock]")!.textContent = `LOCAL ${new Date().toLocaleTimeString("en-GB", {hour12:false,hour:"2-digit",minute:"2-digit"})}`; }
 updateClock(); window.setInterval(() => { if (!document.hidden) updateClock(); },1000);
 fetch("/data/countries.json").then(r => {if (!r.ok) throw new Error("Map unavailable"); return r.json();}).then((data: {features:GeoFeature[]}) => {
-  land = data.features.flatMap(f => prepareGlobePolygons(f.geometry));
+  land = {
+    type: "MultiPolygon",
+    coordinates: data.features.flatMap(f => prepareGlobePolygons(f.geometry).map(p => p.coordinates))
+  };
   dirty = true; start();
 }).catch(() => { mapStatus.hidden = false; mapStatus.textContent = "Map outlines could not load. Showing the coordinate grid."; });
 

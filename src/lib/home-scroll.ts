@@ -65,8 +65,12 @@ if (typeof window !== 'undefined') {
     if (version !== generation || disabled()) return;
     engine = new Lenis({ lerp: .095, anchors: false, smoothWheel: true, syncTouch: false });
     root.setAttribute('data-screen-scroll', 'soft');
-    const animate = (time: number) => { if (!engine) return; engine.raf(time); frame = requestAnimationFrame(animate); };
-    frame = requestAnimationFrame(animate);
+    const animate = (time: number) => {
+      if (!engine || document.hidden) { frame = 0; return; }
+      engine.raf(time);
+      frame = requestAnimationFrame(animate);
+    };
+    if (!document.hidden) frame = requestAnimationFrame(animate);
     engine.on('scroll', () => {
       if (!engine || !eligible || settling) return;
       clearTimeout(timer);
@@ -106,7 +110,18 @@ if (typeof window !== 'undefined') {
   window.addEventListener('resize', () => { eligible = false; clearSettle(); }, { passive: true });
   window.addEventListener('pagehide', () => { generation++; destroy(); });
   window.addEventListener('pageshow', () => { void sync().catch(destroy); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { eligible = false; clearSettle(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      eligible = false; clearSettle(); cancelAnimationFrame(frame); frame = 0;
+    } else if (engine && !frame) {
+      const animate = (time: number) => {
+        if (!engine || document.hidden) { frame = 0; return; }
+        engine.raf(time);
+        frame = requestAnimationFrame(animate);
+      };
+      frame = requestAnimationFrame(animate);
+    }
+  });
   desktop.addEventListener('change', () => { void sync().catch(destroy); });
   reduced.addEventListener('change', () => { void sync().catch(destroy); });
   new MutationObserver(() => { void sync().catch(destroy); }).observe(root, { attributes: true, attributeFilter: ['data-reduced'] });

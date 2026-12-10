@@ -202,11 +202,16 @@ const structuredData = {
         // Optional scrolling must never block content or the rest of the page.
         import("lenis").then(({ default: Lenis }) => {
           const lenis = new Lenis({ lerp: .1, anchors: true });
+          let lenisRaf = 0;
           const raf = (time: number) => {
+            if (document.hidden) { lenisRaf = 0; return; }
             lenis.raf(time);
-            requestAnimationFrame(raf);
+            lenisRaf = requestAnimationFrame(raf);
           };
-          requestAnimationFrame(raf);
+          document.addEventListener("visibilitychange", () => {
+            if (!document.hidden && !lenisRaf) lenisRaf = requestAnimationFrame(raf);
+          });
+          if (!document.hidden) lenisRaf = requestAnimationFrame(raf);
         }).catch(() => { /* Native scrolling remains available. */ });
       }
 
@@ -245,35 +250,57 @@ const structuredData = {
         // 磁吸按钮：指针进入半径后按钮被轻微吸附
         const magnetButtons = Array.from(document.querySelectorAll<HTMLElement>(".button"));
 
-        window.addEventListener("pointermove", (event) => {
-          letters.forEach((s) => {
-            const r = s.getBoundingClientRect();
-            const d = Math.hypot(event.clientX - (r.left + r.width / 2), event.clientY - (r.top + r.height / 2));
-            const p = Math.max(0, 1 - d / 90);
-            s.style.setProperty("--p", (p * p * (3 - 2 * p)).toFixed(3));
-          });
+        if (letters.length > 0 || magnetButtons.length > 0) {
+          let pointerX = 0, pointerY = 0, pointerFrame = 0;
+          const paintPointer = () => {
+            pointerFrame = 0;
+            const letterRects = letters.map(s => s.getBoundingClientRect());
+            const buttonRects = magnetButtons.map(btn => btn.getBoundingClientRect());
 
-          magnetButtons.forEach((btn) => {
-            const r = btn.getBoundingClientRect();
-            const dx = event.clientX - (r.left + r.width / 2);
-            const dy = event.clientY - (r.top + r.height / 2);
-            const dist = Math.hypot(dx, dy);
-            if (dist < 90) {
-              const pull = (1 - dist / 90) * .28;
-              btn.style.transform = `translate(${(dx * pull).toFixed(1)}px, ${(dy * pull).toFixed(1)}px)`;
-            } else if (btn.style.transform) {
-              btn.style.transform = "";
+            for (let i = 0; i < letters.length; i += 1) {
+              const r = letterRects[i];
+              const d = Math.hypot(pointerX - (r.left + r.width / 2), pointerY - (r.top + r.height / 2));
+              const p = Math.max(0, 1 - d / 90);
+              letters[i].style.setProperty("--p", (p * p * (3 - 2 * p)).toFixed(3));
             }
-          });
-        }, { passive: true });
 
-        // 卡片追光：把指针坐标写进卡片 CSS 变量
+            for (let i = 0; i < magnetButtons.length; i += 1) {
+              const btn = magnetButtons[i];
+              const r = buttonRects[i];
+              const dx = pointerX - (r.left + r.width / 2);
+              const dy = pointerY - (r.top + r.height / 2);
+              const dist = Math.hypot(dx, dy);
+              if (dist < 90) {
+                const pull = (1 - dist / 90) * .28;
+                btn.style.transform = `translate(${(dx * pull).toFixed(1)}px, ${(dy * pull).toFixed(1)}px)`;
+              } else if (btn.style.transform) {
+                btn.style.transform = "";
+              }
+            }
+          };
+
+          window.addEventListener("pointermove", (event) => {
+            pointerX = event.clientX;
+            pointerY = event.clientY;
+            if (!pointerFrame) pointerFrame = requestAnimationFrame(paintPointer);
+          }, { passive: true });
+        }
+
+        // 卡片追光：把指针坐标写进卡片 CSS 变量（按帧合并）
         document.querySelectorAll<HTMLElement>(".explore-row, .work-row-item").forEach((card) => {
+          let cardFrame = 0, cx = 0, cy = 0;
           card.addEventListener("pointermove", (event) => {
-            const r = card.getBoundingClientRect();
-            card.style.setProperty("--mx", `${event.clientX - r.left}px`);
-            card.style.setProperty("--my", `${event.clientY - r.top}px`);
-          });
+            cx = event.clientX;
+            cy = event.clientY;
+            if (!cardFrame) {
+              cardFrame = requestAnimationFrame(() => {
+                cardFrame = 0;
+                const r = card.getBoundingClientRect();
+                card.style.setProperty("--mx", `${cx - r.left}px`);
+                card.style.setProperty("--my", `${cy - r.top}px`);
+              });
+            }
+          }, { passive: true });
         });
       }
     </script>

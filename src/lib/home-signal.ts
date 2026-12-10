@@ -19,11 +19,11 @@ const isReduced = () => mediaPreference.matches || root.hasAttribute("data-reduc
     const ctx = mask.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     const letters = [...'rebornnight'];
-    const jitters = [-.01, .025, 0, .02, -.01];
-    const tilts = [-1.2, 1, -.8, 1.1, -1];
+    const jitters = [-.02, .21, 0, .13, -.03];
+    const tilts = [-2, 1.5, -1.2, 1.8, -1.5];
     ctx.font = '800 100px Poppins, sans-serif';
     const widths = letters.map(letter => ctx.measureText(letter).width);
-    const nominalWidth = widths.reduce((sum, w) => sum + w, 0) + 4 * (letters.length - 1);
+    const nominalWidth = widths.reduce((sum, w) => sum + w, 0) + 12;
     const size = Math.min(width * .94 / nominalWidth * 100, height * 1.05);
     ctx.font = `800 ${size}px Poppins, sans-serif`;
     ctx.textBaseline = 'middle';
@@ -36,7 +36,7 @@ const isReduced = () => mediaPreference.matches || root.hasAttribute("data-reduc
       ctx.rotate(tilts[index % tilts.length] * Math.PI / 180);
       ctx.fillText(letter, -w / 2, 0);
       ctx.restore();
-      x += w + .04 * size;
+      x += w + .03 * size;
     });
     const pixels = ctx.getImageData(0, 0, width, height).data;
     const step = width < 760 ? 16 : 22;

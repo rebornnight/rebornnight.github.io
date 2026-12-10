@@ -76,8 +76,8 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     const STEP = 4;           // 采样半径（格）
     const FREQ = .01;         // 噪声空间频率（每格），与 2xa 一致
     const TIME_SCALE = 1e-4;  // 噪声时间流速，与 2xa 一致
-    const COLOR_FIELD = "#c2c2c2";  // Quiet background field
-    const COLOR_WORD = "#050505";   // Bold high-contrast ink inside "rebornnight" silhouette
+    const COLOR_FIELD = "#bdbdbd";  // Slightly darker than the designer’s #cbcbcb field.
+    const COLOR_WORD = "#1a1a1a";   // "Ansyn" 轮廓内（深，近黑但仍是跳动的字）
 
     let viewWidth = 0;
     let viewHeight = 0;
@@ -89,7 +89,6 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     let gridIdx = new Int16Array(0);
     let paraCells = new Uint8Array(0);
     let wordCells = new Uint8Array(0);
-    let maskCanvas: HTMLCanvasElement | null = null;
     let maskPixels: Uint8ClampedArray | null = null;
     let maskCX = 0;
     let maskCY = 0;
@@ -137,7 +136,6 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const fontSize = viewWidth < 700 ? 11 : 13;
       const font = `400 ${fontSize}px "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-      const wordFont = `700 ${fontSize}px "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
 
       fluidCanvas.width = Math.round(viewWidth * dpr);
       fluidCanvas.height = Math.round(viewHeight * dpr);
@@ -160,7 +158,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       const maskCtx = mask.getContext("2d", { willReadFrequently: true });
       if (!maskCtx) return;
       const maskLetters = [...MASK_WORD];
-      const LETTER_GAP = .04; // 留出清晰字距，防止小号字母粘连
+      const LETTER_GAP = .03; // 字母间距（em）
       maskCtx.font = `800 100px Poppins, sans-serif`;
       const letterWidths = maskLetters.map((letter) => maskCtx.measureText(letter).width);
       const unit = letterWidths.reduce((sum, width) => sum + width, 0) + LETTER_GAP * 100 * (maskLetters.length - 1);
@@ -168,11 +166,11 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       maskCtx.font = `800 ${maskSize}px Poppins, sans-serif`;
       maskCtx.textAlign = "left";
       maskCtx.textBaseline = "middle";
-      maskCtx.fillStyle = "#0f0f0f";
+      maskCtx.fillStyle = "#000";
       const totalWidth = unit * maskSize / 100;
       let cursorX = (viewWidth - totalWidth) / 2;
-      const jitters = [-.01, .025, 0, .02, -.01];  // 轻微错位，保留字形完整与空腔
-      const tilts = [-1.2, 1, -.8, 1.1, -1];
+      const jitters = [-.02, .21, 0, .13, -.03];  // 各字母纵向错位（em）
+      const tilts = [-2, 1.5, -1.2, 1.8, -1.5];      // 各字母倾斜（度）
       maskLetters.forEach((letter, index) => {
         const letterWidth = letterWidths[index] * maskSize / 100;
         maskCtx.save();
@@ -185,7 +183,6 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       const maskData = maskCtx.getImageData(0, 0, viewWidth, viewHeight).data;
 
       // 飞行参数：滚动时整幅掩码向视口左上角品牌位缩放平移，粒子字母"变成"品牌标识
-      maskCanvas = mask;
       maskPixels = maskData;
       maskCX = viewWidth / 2;
       maskCY = viewHeight / 2;
@@ -262,7 +259,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
         atlasOffsets[i] = i * atlasStride;
       }
       atlasField = buildAtlas(font, fontSize, COLOR_FIELD);
-      atlasWord = buildAtlas(wordFont, fontSize, COLOR_WORD);
+      atlasWord = buildAtlas(font, fontSize, COLOR_WORD);
       wordQueue = new Int32Array(totalCells * 3);
       wasCleared = false;
 
@@ -326,7 +323,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       // 目标点跟踪视口左上角（hero 随滚动上移，品牌位在屏幕中的位置 = hero 坐标 scrollY + 顶栏高）
       const flyCY = maskCY + (flyTargetYBase - maskCY) * flyEase;
       const wordAlpha = fly < .9 ? 1 : Math.max(0, 1 - (fly - .9) / .1);
-      const paraAlpha = (1 - flyEase) * .72;
+      const paraAlpha = 1 - flyEase;
       const staticMask = exit === 0;
       const srcAtlasH = cellHeight * dpr;
       const srcAtlasW = atlasCellWidth * dpr;
@@ -336,17 +333,6 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       let wordQueueLen = 0;
 
       if (drawPara) fluidCtx.globalAlpha = paraAlpha;
-
-      // Subtle ghost silhouette under the jumping characters so 11 lowercase letters read crisply at a glance.
-      if (maskCanvas && drawWord) {
-        fluidCtx.save();
-        fluidCtx.globalAlpha = wordAlpha * .11;
-        fluidCtx.translate(flyCX, flyCY);
-        fluidCtx.scale(flyS, flyS);
-        fluidCtx.drawImage(maskCanvas, -maskCX, -maskCY);
-        fluidCtx.restore();
-        fluidCtx.globalAlpha = drawPara ? paraAlpha : 1;
-      }
 
       for (let row = 0; row < gridRows; row += 1) {
         const baseY = row * cellHeight;
@@ -378,13 +364,13 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
           let atlasIndex = -1;
           if (isWord) {
             if (!drawWord && !rowInOverprint) continue;
-            // 字母区：只和相邻格偶尔换字，取到空格就回退非空字符，保证轮廓饱满清晰
+            // 字母区：只和相邻格偶尔换字，取到空格就用回自己的字符
             const angle = Math.PI * 2 * noise3(col * FREQ, noiseY, halfTime);
             const srcCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(angle))));
             const srcRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(angle))));
             atlasIndex = gridIdx[srcRow * gridCols + srcCol];
             if (atlasIndex < 0) atlasIndex = gridIdx[flat];
-            if (atlasIndex < 0) atlasIndex = (flat + row) % atlasOffsets.length;
+            if (atlasIndex < 0) continue;
             if (drawWord) {
               wordQueue[wordQueueLen++] = col;
               wordQueue[wordQueueLen++] = row;

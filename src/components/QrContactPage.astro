@@ -4,7 +4,6 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 interface Props {
   title: string;
   description: string;
-  kicker: string;
   heading: string;
   note: string;
   qrSrc: string;
@@ -13,13 +12,12 @@ interface Props {
   altLabel: string;
 }
 
-const { title, description, kicker, heading, note, qrSrc, qrAlt, altHref, altLabel } = Astro.props;
+const { title, description, heading, note, qrSrc, qrAlt, altHref, altLabel } = Astro.props;
 ---
 
 <BaseLayout title={title} description={description}>
   <section class="qr-page shell" aria-labelledby="qr-title">
     <div class="qr-card" data-reveal>
-      <p class="eyebrow">{kicker}</p>
       <h1 id="qr-title">{heading}</h1>
       <p class="qr-note">{note}</p>
       <figure class="qr-frame">
@@ -43,15 +41,7 @@ const { title, description, kicker, heading, note, qrSrc, qrAlt, altHref, altLab
 
   .qr-card {
     width: min(440px, 100%);
-    padding: clamp(28px, 4vw, 40px);
-    border: 1px solid var(--line);
-    background: var(--paper);
     text-align: center;
-  }
-
-  .qr-card .eyebrow {
-    margin: 0 0 12px;
-    color: var(--muted);
   }
 
   .qr-card h1 {
@@ -72,9 +62,6 @@ const { title, description, kicker, heading, note, qrSrc, qrAlt, altHref, altLab
     margin: 28px auto 0;
     width: min(280px, 100%);
     aspect-ratio: 1;
-    padding: 14px;
-    border: 1px solid var(--line);
-    background: var(--white);
   }
 
   .qr-frame img {

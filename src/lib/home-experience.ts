@@ -100,6 +100,7 @@ const coarseGridBatches: { geometry: MultiLineString; alpha: number }[] = [];
 let raf = 0, previous = 0, dirty = true, visible = true;
 let sceneDirty = true;
 let globeCleared = false;
+let lastGlobeKey = "";
 let cachedEarthRect: DOMRect | null = null;
 let lastPaint = -Infinity;
 let lastGeometry = "";
@@ -137,6 +138,7 @@ function resize() {
   sceneDirty = true;
   cachedEarthRect = null;
   globeCleared = false;
+  lastGlobeKey = "";
   for (const canvas of [earth]) {
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
     canvas.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -174,10 +176,19 @@ function globeGeometry() {
 function drawGlobe() {
   if (!globe) return;
   const {r, x: cx, y: cy, enter} = globeGeometry();
+  const useCoarse = compactRendering.matches && (drag || enter < .995);
+  const activeLand = useCoarse && coarseLand ? coarseLand : land;
+  const activeGrid = useCoarse ? coarseGridBatches : gridBatches;
+  const enterAlpha = range(enter, 0, .25);
+  const lonQuantized = longitude.toFixed(2);
+  const tiltQuantized = tilt.toFixed(4);
+  const alphaQuantized = enterAlpha.toFixed(3);
+  const globeKey = `${cx.toFixed(1)}:${cy.toFixed(1)}:${r.toFixed(1)}:${enter.toFixed(4)}:${lonQuantized}:${tiltQuantized}:${alphaQuantized}:${useCoarse ? 1 : 0}:${activeLand ? 1 : 0}`;
   if (enter === 0) {
     if (!globeCleared) {
       globe.clearRect(0, 0, width, height);
       globeCleared = true;
+      lastGlobeKey = "";
       for (let i = 0; i < pins.length; i += 1) {
         if (pinShown[i] !== false) {
           pinShown[i] = false;
@@ -189,16 +200,14 @@ function drawGlobe() {
     }
     return;
   }
+  if (globeKey === lastGlobeKey) return;
+  lastGlobeKey = globeKey;
   globeCleared = false;
   globe.clearRect(0, 0, width, height);
   const project = (lat: number, lon: number) => {
     const p = projectGlobe(lat, lon, longitude, tilt);
     return {x:cx + p.x * r, y:cy - p.y * r, z:p.z};
   };
-  const enterAlpha = range(enter, 0, .25);
-  const useCoarse = compactRendering.matches && (drag || enter < .98);
-  const activeLand = useCoarse && coarseLand ? coarseLand : land;
-  const activeGrid = useCoarse ? coarseGridBatches : gridBatches;
   globe.save();
   globe.globalAlpha = enterAlpha;
   globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.fillStyle = "#fdfdfd"; globe.fill();
@@ -215,12 +224,10 @@ function drawGlobe() {
     globe.beginPath(); mapPath(batch.geometry); globe.stroke();
   }
   globe.restore();
-  // Outline is painted last so neither land nor clipping can soften its inner half.
   globe.save();
   globe.globalAlpha = enterAlpha;
   globe.strokeStyle = "#909090"; globe.lineWidth = 1;
   globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.stroke();
-  // Two short registration corners frame the globe, without intercepting pointers.
   const tick = Math.max(10, Math.min(18, r * .065)), pad = Math.max(10, Math.min(18, r * .06));
   const trX = cx + r + pad, trY = cy - r - pad, blX = cx - r - pad, blY = cy + r + pad;
   globe.strokeStyle = "rgba(15, 15, 15, .28)";
@@ -377,7 +384,7 @@ function step(elapsed: number) {
 function frame(now: number) {
   raf = 0;
   if (!visible || document.hidden || (!dirty && motion.matches && !focusTarget)) return;
-  const idleInterval = compactRendering.matches ? 1000 / 30 - 1 : 1000 / 60 - 1;
+  const idleInterval = compactRendering.matches ? 1000 / 24 - 1 : 1000 / 60 - 1;
   if (!dirty && !drag && !focusTarget && !sceneDirty && now - lastPaint < idleInterval) { start(); return; }
   lastPaint = now;
   const elapsed = Math.min(50, now - (previous || now));

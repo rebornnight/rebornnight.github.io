@@ -1,0 +1,202 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Header from "../../components/Header.astro";
+import AboutFooter from "../../components/AboutFooter.astro";
+import { HOBBY_LEAD, type HobbyCategorySection } from "../../data/hobby";
+
+interface Props {
+  category: HobbyCategorySection;
+}
+
+const { category } = Astro.props;
+---
+
+<BaseLayout
+  title={`${category.label} · Hobby · rebornnight`}
+  description={category.description}
+  pageName="Hobby"
+>
+  <Header activePage="writing" />
+
+  <main class="hobby-detail-page">
+    <section class="hobby-detail-hero" aria-labelledby="hobby-category-heading">
+      <div class="hobby-detail-inner">
+        <a class="hobby-back-link" href="/writing/">← 返回 Hobby</a>
+        <p class="hobby-lead">{HOBBY_LEAD}</p>
+        <div class="hobby-detail-heading-row">
+          <h1 id="hobby-category-heading" class="hobby-detail-title">{category.label}</h1>
+          <span class="hobby-detail-en">{category.englishLabel}</span>
+        </div>
+        <p class="hobby-detail-desc">{category.description}</p>
+      </div>
+    </section>
+
+    <section class="hobby-articles-section" aria-label={`${category.label}文章列表`}>
+      <div class="hobby-detail-inner">
+        {category.items.length > 0 ? (
+          <div class="hobby-article-list">
+            {category.items.map((item) => (
+              <article class="hobby-article-card" id={item.id}>
+                <div class="hobby-article-meta">
+                  <span>{item.date}</span>
+                  {item.tag && <span>{item.tag}</span>}
+                </div>
+                <h2 class="hobby-article-title">{item.title}</h2>
+                <p class="hobby-article-summary">{item.summary}</p>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div class="hobby-empty-box">
+            <p class="hobby-empty-title">这一栏目前还没有文章</p>
+            <p class="hobby-empty-sub">往 <code>src/data/hobby.ts</code> 的 <code>{category.key}</code> 栏目中添加条目后，这里会自动按文章卡片形式展示。</p>
+          </div>
+        )}
+      </div>
+    </section>
+  </main>
+
+  <AboutFooter />
+</BaseLayout>
+
+<style>
+  .hobby-detail-page {
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 72vh;
+    padding-top: calc(var(--header-h) + 56px);
+    padding-bottom: 112px;
+  }
+
+  .hobby-detail-inner {
+    width: min(1120px, calc(100% - 48px));
+    margin: 0 auto;
+  }
+
+  .hobby-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    color: var(--ink-60);
+    margin-bottom: 24px;
+    transition: color 180ms ease;
+  }
+
+  .hobby-back-link:hover {
+    color: var(--ink);
+  }
+
+  .hobby-lead {
+    margin: 0 0 18px;
+    font-size: clamp(16px, 1.5vw, 20px);
+    line-height: 1.6;
+    color: var(--ink-75);
+  }
+
+  .hobby-detail-heading-row {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .hobby-detail-title {
+    margin: 0;
+    font-size: clamp(44px, 7vw, 84px);
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+    font-weight: 500;
+  }
+
+  .hobby-detail-en {
+    font-size: 15px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-50);
+  }
+
+  .hobby-detail-desc {
+    margin: 18px 0 0;
+    max-width: 68ch;
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--ink-65);
+  }
+
+  .hobby-articles-section {
+    margin-top: 56px;
+    border-top: 1px solid var(--hairline);
+    padding-top: 40px;
+  }
+
+  .hobby-article-list {
+    display: grid;
+    gap: 24px;
+  }
+
+  .hobby-article-card {
+    border: 1px solid var(--hairline-strong);
+    background: var(--surface);
+    padding: 28px 32px;
+  }
+
+  .hobby-article-meta {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--ink-50);
+    margin-bottom: 12px;
+  }
+
+  .hobby-article-title {
+    margin: 0 0 10px;
+    font-size: clamp(20px, 2.2vw, 28px);
+    font-weight: 500;
+  }
+
+  .hobby-article-summary {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--ink-70);
+  }
+
+  .hobby-empty-box {
+    border: 1px dashed var(--hairline-strong);
+    background: var(--surface);
+    padding: 40px 32px;
+  }
+
+  .hobby-empty-title {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .hobby-empty-sub {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--ink-60);
+  }
+
+  @media (max-width: 700px) {
+    .hobby-detail-page {
+      padding-top: calc(var(--header-h) + 36px);
+      padding-bottom: 84px;
+    }
+
+    .hobby-detail-inner {
+      width: calc(100% - 32px);
+    }
+
+    .hobby-article-card,
+    .hobby-empty-box {
+      padding: 22px 20px;
+    }
+  }
+</style>

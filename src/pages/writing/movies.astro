@@ -1,0 +1,8 @@
+---
+import HobbyCategoryPage from "../../components/HobbyCategoryPage.astro";
+import { HOBBY_CATEGORIES } from "../../data/hobby";
+
+const category = HOBBY_CATEGORIES.find((item) => item.key === "movies")!;
+---
+
+<HobbyCategoryPage category={category} />

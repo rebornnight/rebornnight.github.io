@@ -1,5 +1,5 @@
 export const SITE_URL =
-  import.meta.env.PUBLIC_SITE_URL || "https://ansyn.me";
+  import.meta.env.PUBLIC_SITE_URL || "https://rebornnight.github.io";
 
 export const siteConfig = {
   name: "rebornnight",

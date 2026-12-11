@@ -2,7 +2,7 @@ import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
 import process from "node:process";
 
-const site = process.env.PUBLIC_SITE_URL || "https://ansyn.me";
+const site = process.env.PUBLIC_SITE_URL || "https://rebornnight.github.io";
 
 export default defineConfig({
   site,

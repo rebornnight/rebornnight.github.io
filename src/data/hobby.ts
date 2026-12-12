@@ -242,7 +242,7 @@ const bookItems: FlexCarouselItem[] = [
   },
   {
     src: "/images/hobby/books/03-romance-of-the-three-kingdoms.jpg",
-    alt: "Romance of the Three Kingdoms horizontal book cover",
+    alt: "Romance of the Three Kingdoms vertical book cover",
     title: "Romance of the Three Kingdoms"
   },
   {
@@ -252,7 +252,7 @@ const bookItems: FlexCarouselItem[] = [
   },
   {
     src: "/images/hobby/books/05-no-longer-human.jpg",
-    alt: "No Longer Human square book cover",
+    alt: "No Longer Human vertical book cover",
     title: "No Longer Human"
   },
   {
@@ -262,7 +262,7 @@ const bookItems: FlexCarouselItem[] = [
   },
   {
     src: "/images/hobby/books/07-to-live.jpg",
-    alt: "To Live by Yu Hua horizontal book cover",
+    alt: "To Live by Yu Hua vertical book cover",
     title: "To Live"
   },
   {
@@ -272,7 +272,7 @@ const bookItems: FlexCarouselItem[] = [
   },
   {
     src: "/images/hobby/books/09-the-three-body-problem.jpg",
-    alt: "The Three-Body Problem horizontal cover art",
+    alt: "The Three-Body Problem vertical book cover",
     title: "The Three-Body Problem"
   },
   {
@@ -282,7 +282,7 @@ const bookItems: FlexCarouselItem[] = [
   },
   {
     src: "/images/hobby/books/11-the-razors-edge.jpg",
-    alt: "The Razor's Edge horizontal book cover",
+    alt: "The Razor's Edge vertical book cover",
     title: "The Razor's Edge"
   }
 ];

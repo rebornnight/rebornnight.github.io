@@ -38,6 +38,7 @@
   position: absolute;
   left: 0;
   right: 0;
+  z-index: 4;
   top: calc(var(--flex-carousel-center-y, 50%) + var(--flex-carousel-half) * var(--flex-carousel-lift, 1) + var(--flex-carousel-caption-gap, 22px));
   display: flex;
   flex-direction: column;
@@ -115,6 +116,24 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+.flex-carousel__morph-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.flex-carousel__morph {
+  position: absolute;
+  left: 50%;
+  top: var(--flex-carousel-center-y, 50%);
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 22px 54px rgba(15, 15, 15, 0.14);
 }
 
 @keyframes flex-carousel-title {

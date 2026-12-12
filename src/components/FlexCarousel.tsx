@@ -848,20 +848,21 @@ const FlexCarousel = ({
     const metrics = (s: ResolvedSettings): CarouselMetrics => {
       const fixed = FIT_ASPECT[s.fit];
       const aspects = slots.map(slot => fixed || slot.aspect);
-      const avgAspect = aspects.length
-        ? aspects.reduce((sum, aspect) => sum + aspect, 0) / aspects.length
-        : 0.8;
 
       // 基础尺寸只取决于容器高度，保证窄窗口下的既有观感原样保留。
       const baseCardH = Math.max(24, s.cardHeight * height);
 
-      // 宽度补偿：窗口拉宽时同步放大卡片，让一屏始终露出同样多的卡片，
-      // 而不是把同一张卡片挤成缩略图。窄窗口算出的值不会超过基础尺寸，
-      // 因此小屏效果完全不变。
+      // 宽度补偿：窗口拉宽时同步放大卡片，让一屏始终露出同样多的卡片。
+      //
+      // 这里必须用固定参考宽高比，不能取当前栏目的平均 aspect —— 各栏封面
+      // 形状不同（动漫 1.21 / 影视与游戏 1.42 / 书籍 0.69），一旦按各自
+      // aspect 反推，窄封面的栏目卡片就会被撑大，四栏高度对不齐。
+      // 1.4 取自影视/游戏的实际均值，因此这两栏的尺寸与调整前一致。
+      const REFERENCE_ASPECT = 1.4;
       const targetVisible =
         width < 600 ? 2.6 : width < 900 ? 5 : width < 1300 ? 4.8 : width < 1800 ? 5.2 : 5.6;
       const widthBudget = width / targetVisible - s.gap;
-      const cardHByWidth = widthBudget / Math.max(avgAspect, 0.1);
+      const cardHByWidth = widthBudget / REFERENCE_ASPECT;
       // 上限定在容器高度：标题条要留在卡片下方，卡片一旦高过容器就会被
       // overflow 裁掉，连带把 caption 顶出可视区。
       const cardH = Math.max(

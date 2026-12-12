@@ -1,118 +1,131 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import Header from "../../components/Header.astro";
+import AboutFooter from "../../components/AboutFooter.astro";
 import FlexCarousel from "../../components/FlexCarousel";
-import { hobbyCategories } from "../../data/hobby";
+import { HOBBY_CATEGORIES, HOBBY_LEAD } from "../../data/hobby";
+
+const PRESETS = ["liquid", "ribbon", "vortex", "arch"] as const;
+const DRIFT_SPEEDS = [18, -18, 18, -18] as const;
 ---
 
-<BaseLayout title="Hobby | rebornnight" description="When you’re bored, you can check out anime, movies, games, and books.">
-  <div class="hobby-page">
-    <header class="hobby-hero hobby-shell">
-      <p class="hobby-kicker">Hobby</p>
-      <h1><span>When you’re bored,</span><span>you can check out...</span></h1>
+<BaseLayout title="Hobby · rebornnight" description={HOBBY_LEAD} pageName="Hobby">
+  <Header activePage="hobby" />
+
+  <main class="hobby-page">
+    <header class="hobby-head">
+      <div class="hobby-head__inner">
+        <span class="hobby-head__kicker">Hobby</span>
+        <h1 class="hobby-head__lead">{HOBBY_LEAD}</h1>
+      </div>
     </header>
 
-    <div class="hobby-sections">
-      {hobbyCategories.map((cat) => (
-        <section class="hobby-section" aria-labelledby={`hobby-heading-${cat.slug}`}>
-          <div class="hobby-section-head hobby-shell">
-            <h2 id={`hobby-heading-${cat.slug}`}>{cat.title}</h2>
+    {
+      HOBBY_CATEGORIES.map((category, index) => (
+        <section class="hobby-band" aria-labelledby={`hobby-band-${category.key}`}>
+          <div class="hobby-band__head">
+            <h2 id={`hobby-band-${category.key}`} class="hobby-band__title">
+              <a href={`/hobby/${category.slug}/`}>{category.englishLabel}</a>
+            </h2>
+            <span class="hobby-band__zh">{category.label}</span>
           </div>
-          <div class="hobby-carousel-wrap">
+
+          <div class="hobby-band__stage">
             <FlexCarousel
-              client:only="react"
-              items={cat.items}
-              preset="liquid"
-              intro="rise"
-              cardHeight={0.5}
-              gap={12}
-              squeeze={0.2}
-              focusOnClick
-              captions
+              client:load
+              items={category.carousel}
+              preset={PRESETS[index % PRESETS.length]}
+              intro="none"
+              driftSpeed={DRIFT_SPEEDS[index % DRIFT_SPEEDS.length]}
+              captureWheel={false}
+              cardHeight={0.62}
+              gap={16}
             />
           </div>
         </section>
-      ))}
-    </div>
-  </div>
+      ))
+    }
+  </main>
+
+  <AboutFooter />
 </BaseLayout>
 
 <style>
   .hobby-page {
-    padding-bottom: clamp(88px, 10vw, 160px);
+    min-height: 100svh;
+    padding-top: calc(var(--header-h) + clamp(32px, 5vw, 64px));
+    padding-bottom: clamp(64px, 9vw, 128px);
+    background: var(--bg);
+    color: var(--ink);
   }
 
-  .hobby-shell {
-    width: 84%;
-    max-width: 1600px;
-    margin-inline: auto;
+  .hobby-head__inner {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 clamp(20px, 5vw, 64px) clamp(36px, 5vw, 64px);
+    border-bottom: 1px solid var(--hairline);
   }
 
-  .hobby-hero {
-    padding-top: calc(clamp(96px, 12vw, 240px) * 1.33 - 42px);
-    padding-bottom: clamp(48px, 6vw, 84px);
-  }
-
-  .hobby-kicker {
-    margin: 0 0 26px;
-    color: #777;
-    font: 400 11px/16px var(--mono);
-    letter-spacing: .06em;
+  .hobby-head__kicker {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
+    color: var(--ink-50);
+    margin-bottom: 14px;
   }
 
-  .hobby-hero h1 {
+  .hobby-head__lead {
     margin: 0;
-    font-size: clamp(40px, 5.4vw, 88px);
+    font-family: var(--font-display);
     font-weight: 500;
-    letter-spacing: -.045em;
-    line-height: 1.15;
+    font-size: clamp(24px, 3.6vw, 44px);
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--ink);
   }
 
-  .hobby-hero h1 span {
-    display: block;
+  .hobby-band {
+    padding-top: clamp(40px, 6vw, 80px);
   }
 
-  .hobby-sections {
+  .hobby-band__head {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 clamp(20px, 5vw, 64px) clamp(12px, 2vw, 24px);
     display: flex;
-    flex-direction: column;
-    gap: clamp(48px, 7vw, 88px);
+    align-items: baseline;
+    gap: 14px;
   }
 
-  .hobby-section-head {
-    margin-bottom: clamp(16px, 2.5vw, 28px);
-  }
-
-  .hobby-section-head h2 {
+  .hobby-band__title {
     margin: 0;
-    font-size: clamp(28px, 3vw, 46px);
+    font-family: var(--font-display);
     font-weight: 500;
-    letter-spacing: -.04em;
-    line-height: 1.2;
+    font-size: clamp(28px, 4vw, 48px);
+    line-height: 1.1;
+    letter-spacing: -0.025em;
   }
 
-  .hobby-carousel-wrap {
-    width: 100%;
-    height: clamp(380px, 56vh, 560px);
+  .hobby-band__title a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .hobby-band__title a:hover {
+    opacity: 0.68;
+  }
+
+  .hobby-band__zh {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    color: var(--ink-50);
+  }
+
+  .hobby-band__stage {
     position: relative;
-  }
-
-  @media (max-width: 600px) {
-    .hobby-shell {
-      width: auto;
-      margin-inline: 24px;
-    }
-
-    .hobby-hero {
-      padding-top: 112px;
-      padding-bottom: 36px;
-    }
-
-    .hobby-hero h1 {
-      font-size: clamp(32px, 9.2vw, 52px);
-    }
-
-    .hobby-carousel-wrap {
-      height: 380px;
-    }
+    width: 100%;
+    height: clamp(440px, 66svh, 740px);
   }
 </style>

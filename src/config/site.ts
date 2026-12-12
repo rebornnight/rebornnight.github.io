@@ -36,3 +36,11 @@ export const siteConfig = {
     "Web3学习"
   ]
 } as const;
+
+/**
+ * Hero 字符场用到的两个文字常量。
+ * MASK_WORD   —— 画布遮罩形状（对应 .static-name 的品牌名）
+ * FLUID_TEXT  —— 铺满 hero 背景的字符序列（空格会留白）
+ */
+export const MASK_WORD = "rebornnight";
+export const FLUID_TEXT = "rebornnight";

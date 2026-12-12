@@ -1,16 +1,17 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import FlexCarousel from "../../components/FlexCarousel";
+import HobbyHeroType from "../../components/HobbyHeroType";
 import { hobbyCategories } from "../../data/hobby";
 
 const PRESETS = ["liquid", "ribbon", "vortex", "arch"] as const;
 const DRIFT_SPEEDS = [-18, 18, -18, 18] as const;
 ---
 
-<BaseLayout title="Hobby | rebornnight" description="When you’re bored, you can check out anime, movies, games, and books.">
+<BaseLayout title="Hobby | rebornnight" description="Feeling bored? Why not try these anime, movies, games, and books.">
   <div class="hobby-page">
     <header class="hobby-hero hobby-shell">
-      <h1><span>When you’re bored,</span><span>you can check out...</span></h1>
+      <HobbyHeroType client:load />
     </header>
 
     <div class="hobby-sections">
@@ -57,16 +58,13 @@ const DRIFT_SPEEDS = [-18, 18, -18, 18] as const;
     padding-bottom: clamp(56px, 7vw, 96px);
   }
 
-  .hobby-hero h1 {
+  .hobby-hero :global(.hobby-hero-title) {
     margin: 0;
+    min-height: 1.2em;
     font-size: clamp(40px, 5.4vw, 88px);
     font-weight: 500;
     letter-spacing: -.045em;
     line-height: 1.15;
-  }
-
-  .hobby-hero h1 span {
-    display: block;
   }
 
   .hobby-sections {
@@ -104,7 +102,7 @@ const DRIFT_SPEEDS = [-18, 18, -18, 18] as const;
       padding-bottom: 48px;
     }
 
-    .hobby-hero h1 {
+    .hobby-hero :global(.hobby-hero-title) {
       font-size: clamp(32px, 9.2vw, 52px);
     }
 

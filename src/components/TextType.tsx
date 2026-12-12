@@ -130,14 +130,14 @@ const TextType = ({
     const executeTypingAnimation = () => {
       if (isDeleting) {
         if (displayedText === '') {
-          setIsDeleting(false);
           if (currentTextIndex === textArray.length - 1 && !loop) {
+            setIsDeleting(false);
             return;
           }
 
-          onSentenceComplete?.(textArray[currentTextIndex], currentTextIndex);
-
           timeout = setTimeout(() => {
+            onSentenceComplete?.(textArray[currentTextIndex], currentTextIndex);
+            setIsDeleting(false);
             setCurrentTextIndex(prev => (prev + 1) % textArray.length);
             setCurrentCharIndex(0);
           }, deletePauseDuration);

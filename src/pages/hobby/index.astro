@@ -4,7 +4,7 @@ import FlexCarousel from "../../components/FlexCarousel";
 import { hobbyCategories } from "../../data/hobby";
 
 const PRESETS = ["liquid", "ribbon", "vortex", "arch"] as const;
-const DRIFT_SPEEDS = [18, -18, 18, -18] as const;
+const DRIFT_SPEEDS = [-18, 18, -18, 18] as const;
 ---
 
 <BaseLayout title="Hobby | rebornnight" description="When you’re bored, you can check out anime, movies, games, and books.">
@@ -116,7 +116,7 @@ const DRIFT_SPEEDS = [18, -18, 18, -18] as const;
     }
 
     .hobby-carousel-wrap {
-      height: clamp(300px, 44svh, 380px);
+      height: clamp(350px, 48svh, 420px);
     }
   }
 </style>

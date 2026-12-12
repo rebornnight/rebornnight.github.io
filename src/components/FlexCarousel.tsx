@@ -551,6 +551,8 @@ const FlexCarousel = ({
     let hover = '';
     let lift = 1;
     let lastHalfPx = -1;
+    let lastCenterY = -1;
+    let lastCaptionGap = -1;
     let energy = 0;
     let lastPos = 0;
     const lens = { x: 0, y: 0, vx: 0, vy: 0, ready: false };
@@ -662,7 +664,7 @@ const FlexCarousel = ({
     const metrics = (s: CarouselSettings): CarouselMetrics => {
       const isNarrow = width < 640;
       const baseH = Math.max(24, s.cardHeight * height);
-      const cardH = isNarrow ? Math.min(baseH, width * 0.62) : baseH;
+      const cardH = isNarrow ? Math.min(baseH, width * 0.58, Math.max(120, height - 120)) : baseH;
       const maxCardW = isNarrow ? width * 0.6 : width * 0.48;
       const fixed = FIT_ASPECT[s.fit];
       const widths = slots.map(slot => {
@@ -851,12 +853,24 @@ const FlexCarousel = ({
 
       const m = metrics(s);
       const n = slots.length;
+      const isNarrow = width < 640;
+      const homeX = width / 2;
+      const homeY = isNarrow ? Math.max(m.cardH * 0.5 + 16, (height - 46) / 2) : height / 2;
+      const captionGap = isNarrow ? 14 : 22;
       let animating = false;
 
       const halfPx = m.cardH * 0.5;
       if (Math.abs(halfPx - lastHalfPx) > 0.5) {
         lastHalfPx = halfPx;
         container.style.setProperty('--flex-carousel-half', `${halfPx.toFixed(1)}px`);
+      }
+      if (Math.abs(homeY - lastCenterY) > 0.5) {
+        lastCenterY = homeY;
+        container.style.setProperty('--flex-carousel-center-y', `${homeY.toFixed(1)}px`);
+      }
+      if (captionGap !== lastCaptionGap) {
+        lastCaptionGap = captionGap;
+        container.style.setProperty('--flex-carousel-caption-gap', `${captionGap}px`);
       }
 
       if (resnap) {
@@ -1009,7 +1023,9 @@ const FlexCarousel = ({
       const focusAmount = clamp01(focus.t);
       const focusEase = easeInOut(focusAmount);
       const focusW = focus.index >= 0 && focus.index < n ? m.widths[focus.index] : m.cardH;
-      const focusScale = Math.max(1, Math.min(1.3, (height * 0.84) / m.cardH, (width * 0.92) / focusW));
+      const maxFocusHalfY = isNarrow ? Math.min(homeY - 10, height - homeY - 56) : (height * 0.84) / 2;
+      const maxFocusH = Math.max(m.cardH, maxFocusHalfY * 2);
+      const focusScale = Math.max(1, Math.min(isNarrow ? 1.24 : 1.3, maxFocusH / m.cardH, (width * 0.92) / focusW));
       const nextLift = 1 + (focusScale - 1) * focusEase;
       if (Math.abs(nextLift - lift) > 0.0005) {
         lift = nextLift;
@@ -1018,8 +1034,6 @@ const FlexCarousel = ({
 
       const effects = introEffects();
 
-      const homeX = width / 2;
-      const homeY = height / 2;
       const follow = s.followCursor && pointer.over && !pointer.dragging && !pointer.touch && focus.target === 0;
       const aimX = follow ? pointer.x : homeX;
       const aimY = follow ? pointer.y : homeY;
@@ -1037,7 +1051,6 @@ const FlexCarousel = ({
       if (Math.abs(aimX - lens.x) + Math.abs(aimY - lens.y) > 0.2 || Math.abs(lens.vx) + Math.abs(lens.vy) > 0.5)
         animating = true;
 
-      const isNarrow = width < 640;
       const effectiveLensW = isNarrow ? Math.max(s.lensWidth, 0.88) : s.lensWidth;
       const effectiveBend = isNarrow ? s.bend * 0.45 : s.bend;
       const cardH = m.cardH;

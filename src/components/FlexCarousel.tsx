@@ -1,31 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
-import { Renderer, Program, Mesh, Triangle, Plane, Texture, RenderTarget } from 'ogl';
-import { gsap } from 'gsap';
+'use client';
 
-import MorphSlider, { type MorphSliderHandle } from './MorphSlider';
+import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+import { Renderer, Program, Mesh, Triangle, Plane, Texture, RenderTarget } from 'ogl';
+
 import './FlexCarousel.css';
 
 export interface FlexCarouselItem {
   src: string;
-  wideSrc?: string;
   alt?: string;
   title?: string;
   subtitle?: string;
 }
 
-interface MorphFocusState {
-  index: number;
-  src: string;
-  wideSrc: string;
-  startW: number;
-  startH: number;
-  targetW: number;
-  targetH: number;
-}
-
 export type FlexCarouselPreset = 'liquid' | 'ribbon' | 'vortex' | 'arch';
-export type FlexCarouselIntro = 'rise' | 'bloom' | 'spin' | 'deal' | 'none';
+export type FlexCarouselIntro = 'rise' | 'bloom' | 'spin' | 'deal' | 'fade' | 'none';
 export type FlexCarouselFit = 'natural' | 'portrait' | 'square' | 'landscape';
 export type FlexCarouselCurl = 'twist' | 'rise' | 'fall';
 
@@ -51,6 +40,8 @@ export interface FlexCarouselProps {
   focusOnClick?: boolean;
   autoplay?: boolean;
   interval?: number;
+  /** Continuous conveyor drift speed in px/s (positive = right, negative = left). */
+  driftSpeed?: number;
   captions?: boolean;
   captureWheel?: boolean;
   onChange?: (index: number, item: FlexCarouselItem) => void;
@@ -59,7 +50,7 @@ export interface FlexCarouselProps {
   style?: CSSProperties;
 }
 
-interface PresetConfig {
+interface BendConfig {
   lensWidth: number;
   lensHeight: number;
   tilt: number;
@@ -72,30 +63,21 @@ interface PresetConfig {
   followCursor: boolean;
 }
 
-interface ResolvedSettings {
+interface CarouselSettings extends BendConfig {
   intro: FlexCarouselIntro;
   cardHeight: number;
   gap: number;
   radius: number;
   fit: FlexCarouselFit;
-  lensWidth: number;
-  lensHeight: number;
-  tilt: number;
-  roundness: number;
-  bend: number;
-  reach: number;
-  curl: FlexCarouselCurl;
-  dispersion: number;
-  liquid: number;
-  followCursor: boolean;
   squeeze: number;
   focusOnClick: boolean;
   autoplay: boolean;
   interval: number;
+  driftSpeed: number;
   captureWheel: boolean;
 }
 
-interface SlotState {
+interface CarouselSlot {
   item: FlexCarouselItem;
   index: number;
   texture: Texture;
@@ -161,7 +143,7 @@ const DEFAULT_ITEMS: FlexCarouselItem[] = [
   { src: photo('photo-1604854574958-59047362c165'), alt: 'A white plaster bust on a black table', title: 'Plaster' }
 ];
 
-const BEND_PRESETS: Record<FlexCarouselPreset, PresetConfig> = {
+const BEND_PRESETS: Record<FlexCarouselPreset, BendConfig> = {
   liquid: {
     lensWidth: 0.74,
     lensHeight: 1.18,
@@ -212,15 +194,10 @@ const BEND_PRESETS: Record<FlexCarouselPreset, PresetConfig> = {
   }
 };
 
-const FIT_ASPECT: Partial<Record<FlexCarouselFit, number>> = {
-  portrait: 0.75,
-  square: 1,
-  landscape: 4 / 3
-};
-
+const FIT_ASPECT: Partial<Record<FlexCarouselFit, number>> = { portrait: 0.75, square: 1, landscape: 4 / 3 };
 const TAPS = 12;
 const PIXEL_BUDGET = 4.5e6;
-const INTRO_DURATION: Record<string, number> = {
+const INTRO_DURATION: Partial<Record<FlexCarouselIntro, number>> = {
   rise: 2.1,
   bloom: 1.6,
   spin: 2.2,
@@ -408,6 +385,7 @@ const FlexCarousel = ({
   focusOnClick = true,
   autoplay = false,
   interval = 4,
+  driftSpeed = 0,
   captions = true,
   captureWheel = true,
   onChange,
@@ -415,59 +393,21 @@ const FlexCarousel = ({
   className = '',
   style
 }: FlexCarouselProps) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const settingsRef = useRef<ResolvedSettings | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const settingsRef = useRef<CarouselSettings | null>(null);
   const itemsRef = useRef<FlexCarouselItem[]>(items);
-  const engineRef = useRef<{
-    wake: () => void;
-    setItems: (next: FlexCarouselItem[]) => void;
-    finishMorphClose: () => void;
-  } | null>(null);
+  const engineRef = useRef<{ wake: () => void; setItems: (next: FlexCarouselItem[]) => void } | null>(null);
   const callbacksRef = useRef({ onChange, onSelect });
   const [active, setActive] = useState(0);
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(intro === 'none');
   const [focusOpen, setFocusOpen] = useState(false);
-  const [morphState, setMorphState] = useState<MorphFocusState | null>(null);
-  const [morphReady, setMorphReady] = useState(false);
-  const morphBoxRef = useRef<HTMLDivElement>(null);
-  const morphSliderRef = useRef<MorphSliderHandle>(null);
-  const morphTimelineRef = useRef<gsap.core.Timeline | null>(null);
-  const morphActiveRef = useRef(false);
-  const morphClosingRef = useRef(false);
-  const morphHidesCardRef = useRef(false);
-  const morphReadyRef = useRef(false);
-  const morphDimRef = useRef<{ w: number; h: number }>({ w: 1, h: 1 });
-  const morphBufferRef = useRef<[number, number]>([860, 480]);
-  const morphPairRef = useRef<{ src: string; wideSrc: string } | null>(null);
-  const reverseMorphCloseRef = useRef<() => void>(() => {});
-  const preloadedWideRef = useRef<Set<string>>(new Set());
+
+  const base = BEND_PRESETS[preset] || BEND_PRESETS.liquid;
+  const pick = <K extends keyof BendConfig>(value: BendConfig[K] | undefined | null, key: K): BendConfig[K] =>
+    value === undefined || value === null ? base[key] : value;
 
   const list = items && items.length ? items : DEFAULT_ITEMS;
   const itemsKey = list.map(item => item.src).join('|');
-  const firstWideItem = useMemo(() => list.find(item => Boolean(item.wideSrc)), [list]);
-
-  if (morphState) {
-    morphPairRef.current = { src: morphState.src, wideSrc: morphState.wideSrc };
-    morphBufferRef.current = [
-      Math.max(morphBufferRef.current[0], Math.ceil(Math.max(morphState.startW, morphState.targetW))),
-      Math.max(morphBufferRef.current[1], Math.ceil(Math.max(morphState.startH, morphState.targetH)))
-    ];
-  } else if (!morphPairRef.current && firstWideItem?.wideSrc) {
-    morphPairRef.current = { src: firstWideItem.src, wideSrc: firstWideItem.wideSrc };
-  }
-
-  const pairSrc = morphPairRef.current?.src ?? '';
-  const pairWide = morphPairRef.current?.wideSrc ?? '';
-  const morphItems = useMemo(
-    () => (pairSrc && pairWide ? [{ image: pairSrc }, { image: pairWide }] : undefined),
-    [pairSrc, pairWide]
-  );
-
-  morphReadyRef.current = morphReady;
-
-  const base = BEND_PRESETS[preset] || BEND_PRESETS.liquid;
-  const pick = <K extends keyof PresetConfig>(value: PresetConfig[K] | undefined, key: K): PresetConfig[K] =>
-    value === undefined || value === null ? base[key] : value;
 
   useEffect(() => {
     itemsRef.current = list;
@@ -492,6 +432,7 @@ const FlexCarousel = ({
       focusOnClick,
       autoplay,
       interval,
+      driftSpeed,
       captureWheel
     };
     engineRef.current?.wake();
@@ -502,127 +443,8 @@ const FlexCarousel = ({
   }, [itemsKey]);
 
   useEffect(() => {
-    if (!morphState) return undefined;
-    const box = morphBoxRef.current;
-    if (!box) return undefined;
-
-    const alreadyReady = morphReady || (morphSliderRef.current?.isReady() ?? false);
-    if (!alreadyReady) {
-      morphDimRef.current = { w: morphState.startW, h: morphState.startH };
-      gsap.set(box, {
-        width: morphState.startW,
-        height: morphState.startH,
-        opacity: 0
-      });
-      return undefined;
-    }
-
-    if (!morphReady) setMorphReady(true);
-
-    morphTimelineRef.current?.kill();
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const dim = { w: morphState.startW, h: morphState.startH };
-    morphDimRef.current = dim;
-    box.style.width = `${dim.w}px`;
-    box.style.height = `${dim.h}px`;
-    morphSliderRef.current?.resetToStart();
-    morphSliderRef.current?.resize(dim.w, dim.h);
-
-    const tl = gsap.timeline();
-    morphTimelineRef.current = tl;
-
-    tl.to(box, {
-      opacity: 1,
-      duration: reduced ? 0.04 : 0.05,
-      ease: 'none',
-      onComplete: () => {
-        morphHidesCardRef.current = true;
-        engineRef.current?.wake();
-      }
-    }).to(dim, {
-      w: morphState.targetW,
-      h: morphState.targetH,
-      duration: reduced ? 0.28 : 0.88,
-      ease: 'power3.inOut',
-      onStart: () => {
-        morphSliderRef.current?.next();
-      },
-      onUpdate: () => {
-        morphDimRef.current = dim;
-        box.style.width = `${dim.w}px`;
-        box.style.height = `${dim.h}px`;
-        morphSliderRef.current?.resize(dim.w, dim.h);
-      }
-    });
-
-    return () => {
-      tl.kill();
-    };
-  }, [morphState, morphReady]);
-
-  useEffect(() => {
-    reverseMorphCloseRef.current = () => {
-      const box = morphBoxRef.current;
-      if (!morphState || morphClosingRef.current) return;
-      morphClosingRef.current = true;
-      morphTimelineRef.current?.kill();
-
-      if (!box || !morphReadyRef.current) {
-        if (box) gsap.set(box, { opacity: 0 });
-        morphSliderRef.current?.resetToStart();
-        morphActiveRef.current = false;
-        morphClosingRef.current = false;
-        morphHidesCardRef.current = false;
-        setMorphState(null);
-        setMorphReady(false);
-        engineRef.current?.finishMorphClose();
-        return;
-      }
-
-      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-      const dim = { w: morphDimRef.current.w, h: morphDimRef.current.h };
-      const morphDur = reduced ? 0.22 : 0.46;
-      const tl = gsap.timeline({
-        onComplete: () => {
-          morphActiveRef.current = false;
-          morphClosingRef.current = false;
-          setMorphState(null);
-          setMorphReady(false);
-        }
-      });
-      morphTimelineRef.current = tl;
-
-      tl.call(() => {
-        morphSliderRef.current?.reverseToStart(morphDur);
-      })
-        .to(dim, {
-          w: morphState.startW,
-          h: morphState.startH,
-          duration: morphDur,
-          ease: 'power3.inOut',
-          onUpdate: () => {
-            morphDimRef.current = dim;
-            box.style.width = `${dim.w}px`;
-            box.style.height = `${dim.h}px`;
-            morphSliderRef.current?.resize(dim.w, dim.h);
-          }
-        })
-        .call(() => {
-          morphHidesCardRef.current = false;
-          engineRef.current?.finishMorphClose();
-        })
-        .to(box, {
-          opacity: 0,
-          duration: reduced ? 0.04 : 0.06,
-          ease: 'none'
-        });
-    };
-  }, [morphState]);
-
-  useEffect(() => {
-    const host = containerRef.current;
-    if (!host) return undefined;
-    const container: HTMLDivElement = host;
+    const container = containerRef.current;
+    if (!container) return undefined;
 
     const renderer = new Renderer({
       dpr: Math.min(window.devicePixelRatio || 1, 2),
@@ -705,13 +527,13 @@ const FlexCarousel = ({
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const anisotropy = renderer.getExtension('EXT_texture_filter_anisotropic') ? 8 : 0;
 
-    let slots: SlotState[] = [];
+    let slots: CarouselSlot[] = [];
     let width = 1;
     let height = 1;
     let pos = 0;
     let vel = 0;
     let goal = 0;
-    let mode: 'spring' | 'wheel' = 'spring';
+    let mode: 'spring' | 'wheel' | 'drift' = 'spring';
     let wheelAt = 0;
     let raf = 0;
     let last = performance.now();
@@ -744,24 +566,24 @@ const FlexCarousel = ({
       touch: false,
       samples: [] as { x: number; t: number }[]
     };
-    const introState = { kind: 'none', t: 0, running: false, done: false, readyAt: 0 };
-    const focus = { index: -1, pending: -1, t: 0, v: 0, target: 0, morphLaunched: false };
+    const introState = {
+      kind: 'none' as FlexCarouselIntro,
+      t: 0,
+      running: false,
+      done: false,
+      readyAt: 0
+    };
+    const focus = { index: -1, pending: -1, t: 0, v: 0, target: 0 };
     let instances: CardInstance[] = [];
 
-    const start = () => {
-      if (raf || !visible || !alive) return;
-      last = performance.now();
-      raf = requestAnimationFrame(frame);
-    };
-
-    const loadSlot = (item: FlexCarouselItem, index: number): SlotState => {
+    const loadSlot = (item: FlexCarouselItem, index: number): CarouselSlot => {
       const texture = new Texture(gl, {
         generateMipmaps: true,
         minFilter: gl.LINEAR_MIPMAP_LINEAR,
         magFilter: gl.LINEAR,
         anisotropy
       });
-      const slot: SlotState = {
+      const slot: CarouselSlot = {
         item,
         index,
         texture,
@@ -830,22 +652,13 @@ const FlexCarousel = ({
       focus.t = 0;
       focus.v = 0;
       focus.pending = -1;
-      focus.morphLaunched = false;
-      if (morphBoxRef.current) gsap.set(morphBoxRef.current, { opacity: 0 });
-      morphTimelineRef.current?.kill();
-      morphSliderRef.current?.resetToStart();
-      morphActiveRef.current = false;
-      morphClosingRef.current = false;
-      morphHidesCardRef.current = false;
-      setMorphState(null);
-      setMorphReady(false);
       setFocusOpen(false);
       introState.readyAt = performance.now();
       dirty = true;
       start();
     };
 
-    const metrics = (s: ResolvedSettings): CarouselMetrics => {
+    const metrics = (s: CarouselSettings): CarouselMetrics => {
       const cardH = Math.max(24, s.cardHeight * height);
       const fixed = FIT_ASPECT[s.fit];
       const widths = slots.map(slot => (fixed || slot.aspect) * cardH);
@@ -910,51 +723,18 @@ const FlexCarousel = ({
       start();
     };
 
-    const preloadWide = (wideSrc?: string) => {
-      if (!wideSrc || preloadedWideRef.current.has(wideSrc)) return;
-      preloadedWideRef.current.add(wideSrc);
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = wideSrc;
-    };
-
     const openFocus = (index: number) => {
       focus.index = index;
       focus.pending = -1;
       focus.target = 1;
-      focus.morphLaunched = false;
-      preloadWide(itemsRef.current[index]?.wideSrc);
       setFocusOpen(true);
       dirty = true;
       start();
     };
 
-    const finishMorphClose = () => {
+    const closeFocus = () => {
       focus.pending = -1;
-      focus.morphLaunched = false;
-      if (focus.target === 0) return;
-      focus.target = 0;
-      setFocusOpen(false);
-      dirty = true;
-      start();
-    };
-
-    const closeFocus = (immediate = false) => {
-      focus.pending = -1;
-      if (focus.target === 0 && !morphActiveRef.current) return false;
-      if (!immediate && morphActiveRef.current) {
-        reverseMorphCloseRef.current();
-        return true;
-      }
-      if (morphBoxRef.current) gsap.set(morphBoxRef.current, { opacity: 0 });
-      morphTimelineRef.current?.kill();
-      morphSliderRef.current?.resetToStart();
-      morphActiveRef.current = false;
-      morphClosingRef.current = false;
-      morphHidesCardRef.current = false;
-      setMorphState(null);
-      setMorphReady(false);
-      focus.morphLaunched = false;
+      if (focus.target === 0) return false;
       focus.target = 0;
       setFocusOpen(false);
       dirty = true;
@@ -1016,7 +796,7 @@ const FlexCarousel = ({
       return e;
     };
 
-    const beginIntro = (s: ResolvedSettings, m: CarouselMetrics) => {
+    const beginIntro = (s: CarouselSettings, m: CarouselMetrics) => {
       const kind = reducedMotion && s.intro !== 'none' ? 'fade' : s.intro;
       introState.kind = INTRO_DURATION[kind] ? kind : 'none';
       introState.running = introState.kind !== 'none';
@@ -1047,7 +827,7 @@ const FlexCarousel = ({
       start();
     };
 
-    function frame(now: number) {
+    const frame = (now: number) => {
       raf = 0;
       if (resizePending) {
         resizePending = false;
@@ -1080,11 +860,17 @@ const FlexCarousel = ({
       layout = m;
 
       if (!introState.running && !introState.done) {
-        const allSettled = slots.every(slot => slot.loaded || slot.failed);
-        if (allSettled || now - introState.readyAt > 3500) {
+        if (s.intro === 'none') {
           goal = snapPoint(m, goal);
           pos = goal;
           beginIntro(s, m);
+        } else {
+          const allSettled = slots.every(slot => slot.loaded || slot.failed);
+          if (allSettled || now - introState.readyAt > 3500) {
+            goal = snapPoint(m, goal);
+            pos = goal;
+            beginIntro(s, m);
+          }
         }
       }
       if (introState.running) {
@@ -1097,30 +883,54 @@ const FlexCarousel = ({
         animating = true;
       }
 
+      const hasConveyorDrift = !reducedMotion && Math.abs(s.driftSpeed) > 0.01;
+      const driftPaused =
+        pointer.dragging ||
+        pointer.down ||
+        focus.target > 0 ||
+        focus.t > 0.01 ||
+        focus.pending >= 0 ||
+        introState.running;
+
       if (mode === 'wheel' && now - wheelAt > 150) {
-        goal = snapPoint(m, goal);
-        mode = 'spring';
+        goal = hasConveyorDrift ? pos : snapPoint(m, goal);
+        mode = hasConveyorDrift ? 'drift' : 'spring';
       }
+
       if (!pointer.dragging) {
-        const spinning = introState.running && introState.kind === 'spin';
-        const stiffness = spinning ? 9 : mode === 'wheel' ? 80 : 55;
-        const damping = 2 * Math.sqrt(stiffness);
-        const steps = Math.ceil(dt / (1 / 240));
-        const h = dt / steps;
-        for (let i = 0; i < steps; i++) {
-          const acc = stiffness * (goal - pos) - damping * vel;
-          vel += acc * h;
-          pos += vel * h;
-        }
-        if (Math.abs(goal - pos) < 0.05 && Math.abs(vel) < 0.5) {
-          pos = goal;
-          vel = 0;
-        } else {
+        if (hasConveyorDrift && !driftPaused && mode === 'drift') {
+          // Conveyor belt mode: positive driftSpeed shifts cards visually right (-pos), negative shifts left (+pos).
+          pos -= s.driftSpeed * dt;
+          goal = pos;
+          vel = -s.driftSpeed;
           animating = true;
+        } else {
+          const spinning = introState.running && introState.kind === 'spin';
+          const stiffness = spinning ? 9 : mode === 'wheel' ? 80 : 55;
+          const damping = 2 * Math.sqrt(stiffness);
+          const steps = Math.ceil(dt / (1 / 240));
+          const h = dt / steps;
+          for (let i = 0; i < steps; i++) {
+            const acc = stiffness * (goal - pos) - damping * vel;
+            vel += acc * h;
+            pos += vel * h;
+          }
+          if (Math.abs(goal - pos) < 0.05 && Math.abs(vel) < 0.5) {
+            pos = goal;
+            vel = 0;
+            if (hasConveyorDrift && !driftPaused) {
+              mode = 'drift';
+              animating = true;
+            }
+          } else {
+            animating = true;
+          }
         }
       } else {
         animating = true;
       }
+
+      if (hasConveyorDrift) animating = true;
 
       if (Math.abs(pos) > m.loop * 8) {
         const shift = Math.round(pos / m.loop) * m.loop;
@@ -1136,18 +946,13 @@ const FlexCarousel = ({
         callbacksRef.current.onChange?.(current, itemsRef.current[current]);
       }
 
-      if (focus.pending >= 0 && mode === 'spring' && Math.abs(goal - pos) < 0.5 && Math.abs(vel) < 12) {
-        if (current === focus.pending) {
-          pos = goal;
-          vel = 0;
-          callbacksRef.current.onSelect?.(current, itemsRef.current[current]);
-          openFocus(current);
-        } else {
-          focus.pending = -1;
-        }
+      if (focus.pending >= 0 && mode === 'spring' && Math.abs(goal - pos) < 1.5 && Math.abs(vel) < 30) {
+        if (current === focus.pending) openFocus(current);
+        else focus.pending = -1;
       }
 
       if (
+        !hasConveyorDrift &&
         s.autoplay &&
         !reducedMotion &&
         introState.done &&
@@ -1198,44 +1003,6 @@ const FlexCarousel = ({
         container.style.setProperty('--flex-carousel-lift', lift.toFixed(4));
       }
 
-      if (
-        focus.target === 1 &&
-        !focus.morphLaunched &&
-        focus.t >= 0.992 &&
-        Math.abs(goal - pos) < 0.25 &&
-        energy < 0.01 &&
-        focus.index >= 0 &&
-        focus.index < itemsRef.current.length
-      ) {
-        const focusedItem = itemsRef.current[focus.index];
-        if (focusedItem?.wideSrc) {
-          focus.morphLaunched = true;
-          const startW = Math.max(48, Number((focusW * focusScale).toFixed(2)));
-          const startH = Math.max(48, Number((m.cardH * focusScale).toFixed(2)));
-          const maxLandscapeW = Math.min(width * 0.86, 860);
-          const maxLandscapeH = height < 440 ? height * 0.56 : height * 0.68;
-          const ratio = 16 / 9;
-          let targetW = Math.min(maxLandscapeW, maxLandscapeH * ratio);
-          let targetH = targetW / ratio;
-          if (targetH > maxLandscapeH) {
-            targetH = maxLandscapeH;
-            targetW = targetH * ratio;
-          }
-          morphActiveRef.current = true;
-          morphClosingRef.current = false;
-          setMorphReady(false);
-          setMorphState({
-            index: focus.index,
-            src: focusedItem.src,
-            wideSrc: focusedItem.wideSrc,
-            startW,
-            startH,
-            targetW: Math.round(targetW),
-            targetH: Math.round(targetH)
-          });
-        }
-      }
-
       const effects = introEffects();
 
       const homeX = width / 2;
@@ -1282,7 +1049,15 @@ const FlexCarousel = ({
         cardProgram.uniforms.uDpr.value = dpr;
         cardProgram.uniforms.uRadius.value = s.radius;
         const shrink = 1 - clamp01(s.squeeze) * energy;
-        const draws: { i: number; rel: number; x: number; y: number; cw: number; ch: number; alpha: number }[] = [];
+        const draws: {
+          i: number;
+          rel: number;
+          x: number;
+          y: number;
+          cw: number;
+          ch: number;
+          alpha: number;
+        }[] = [];
         for (let i = 0; i < n; i++) {
           const w = m.widths[i];
           const baseRel = wrap(m.centers[i] - pos, m.loop);
@@ -1296,7 +1071,6 @@ const FlexCarousel = ({
             if (focusAmount > 0) {
               if (i === focus.index && Math.abs(rel) < w) {
                 scale *= 1 + (focusScale - 1) * focusEase;
-                if (morphHidesCardRef.current) alpha = 0;
               } else {
                 const order = Math.min(Math.abs(rel) / width, 1) * 0.25;
                 const part = easeInOut(focusAmount * 1.25 - order);
@@ -1374,7 +1148,13 @@ const FlexCarousel = ({
       }
 
       if (visible && (animating || waiting || dirty || pointer.down)) raf = requestAnimationFrame(frame);
-    }
+    };
+
+    const start = () => {
+      if (raf || !visible || !alive) return;
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    };
 
     const localPoint = (e: { clientX: number; clientY: number }): [number, number] => {
       const rect = container.getBoundingClientRect();
@@ -1387,7 +1167,7 @@ const FlexCarousel = ({
       const [x, y] = localPoint(e);
       pointer.down = true;
       pointer.id = e.pointerId;
-      pointer.touch = e.pointerType === 'touch';
+      pointer.touch = e.pointerType === 'touch' || e.pointerType === 'pen';
       pointer.startX = x;
       pointer.startY = y;
       pointer.x = x;
@@ -1408,21 +1188,22 @@ const FlexCarousel = ({
       const [x, y] = localPoint(e);
       pointer.x = x;
       pointer.y = y;
-      pointer.over = true;
+      pointer.over = e.pointerType === 'mouse';
       if (pointer.down && e.pointerId === pointer.id) {
         const dx = x - pointer.startX;
         const dy = y - pointer.startY;
-        const slop = pointer.touch ? 10 : 5;
+        const slop = pointer.touch ? 8 : 5;
         if (!pointer.dragging) {
-          if (pointer.touch && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
+          // Release vertical gestures immediately so native page scroll works smoothly.
+          if (Math.abs(dy) >= slop && Math.abs(dy) >= Math.abs(dx)) {
             pointer.down = false;
             return;
           }
-          if (Math.abs(dx) > slop) {
+          if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
             pointer.dragging = true;
             pointer.startX = x;
             pointer.startPos = pos;
-            closeFocus(true);
+            closeFocus();
             try {
               container.setPointerCapture(e.pointerId);
             } catch {
@@ -1451,6 +1232,7 @@ const FlexCarousel = ({
       const s = settingsRef.current;
       if (!s) return;
       const m = metrics(s);
+      const hasConveyorDrift = !reducedMotion && Math.abs(s.driftSpeed) > 0.01;
       interactedAt = performance.now();
       if (pointer.dragging) {
         pointer.dragging = false;
@@ -1462,42 +1244,30 @@ const FlexCarousel = ({
           velocity = -((lastSample.x - first.x) / (lastSample.t - first.t)) * 1000;
         }
         vel = velocity;
-        const landing = snapPoint(m, pos + velocity * 0.32);
-        goal = landing;
-        if (Math.abs(velocity) > 400 && Math.abs(landing - pos) < 1) step(m, velocity > 0 ? 1 : -1);
-        mode = 'spring';
+        if (hasConveyorDrift) {
+          goal = pos + velocity * 0.25;
+          mode = 'spring';
+        } else {
+          const landing = snapPoint(m, pos + velocity * 0.32);
+          goal = landing;
+          if (Math.abs(velocity) > 400 && Math.abs(landing - pos) < 1) step(m, velocity > 0 ? 1 : -1);
+          mode = 'spring';
+        }
         start();
         return;
       }
       if (closeFocus()) return;
       const [x, y] = localPoint(e);
       const hit = instances.find(inst => x >= inst.x0 && x <= inst.x1 && y >= inst.y0 && y <= inst.y1);
-      if (!hit) {
-        goal = snapPoint(m, pos);
-        mode = 'spring';
-        start();
-        return;
-      }
-      const rel = (hit.x0 + hit.x1) / 2 - width / 2;
-      const targetGoal = snapPoint(m, pos + rel);
-      const alignedWithCaption =
-        hit.index === activeIndex &&
-        Math.abs(targetGoal - pos) < 0.75 &&
-        Math.abs(vel) < 12;
-
-      if (alignedWithCaption) {
-        pos = targetGoal;
-        goal = targetGoal;
-        vel = 0;
+      if (!hit) return;
+      if (hasConveyorDrift || (hit.index === activeIndex && Math.abs(goal - pos) < 2)) {
         callbacksRef.current.onSelect?.(hit.index, itemsRef.current[hit.index]);
         if (s.focusOnClick) openFocus(hit.index);
       } else {
-        goal = targetGoal;
+        const rel = (hit.x0 + hit.x1) / 2 - width / 2;
+        goal = snapPoint(m, pos + rel);
         mode = 'spring';
-        if (s.focusOnClick) {
-          focus.pending = hit.index;
-          preloadWide(itemsRef.current[hit.index]?.wideSrc);
-        }
+        if (s.focusOnClick) focus.pending = hit.index;
         start();
       }
     };
@@ -1514,8 +1284,9 @@ const FlexCarousel = ({
       container.removeAttribute('data-dragging');
       const s = settingsRef.current;
       if (!s) return;
-      goal = snapPoint(metrics(s), pos);
-      mode = 'spring';
+      const hasConveyorDrift = !reducedMotion && Math.abs(s.driftSpeed) > 0.01;
+      goal = hasConveyorDrift ? pos : snapPoint(metrics(s), pos);
+      mode = hasConveyorDrift ? 'drift' : 'spring';
       start();
     };
 
@@ -1571,22 +1342,8 @@ const FlexCarousel = ({
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         if (closeFocus() || activeIndex < 0) return;
-        const targetGoal = pos + wrap(m.centers[activeIndex] - pos, m.loop);
-        if (Math.abs(targetGoal - pos) < 0.75 && Math.abs(vel) < 12) {
-          pos = targetGoal;
-          goal = targetGoal;
-          vel = 0;
-          callbacksRef.current.onSelect?.(activeIndex, itemsRef.current[activeIndex]);
-          if (s.focusOnClick) openFocus(activeIndex);
-        } else {
-          goal = targetGoal;
-          mode = 'spring';
-          if (s.focusOnClick) {
-            focus.pending = activeIndex;
-            preloadWide(itemsRef.current[activeIndex]?.wideSrc);
-          }
-          start();
-        }
+        callbacksRef.current.onSelect?.(activeIndex, itemsRef.current[activeIndex]);
+        if (s.focusOnClick) openFocus(activeIndex);
       }
     };
 
@@ -1624,8 +1381,7 @@ const FlexCarousel = ({
         dirty = true;
         start();
       },
-      setItems,
-      finishMorphClose
+      setItems
     };
 
     resize();
@@ -1650,7 +1406,6 @@ const FlexCarousel = ({
       document.removeEventListener('visibilitychange', onVisibility);
       slots.forEach(slot => slot.dispose());
       slots = [];
-      morphTimelineRef.current?.kill();
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };
@@ -1669,42 +1424,6 @@ const FlexCarousel = ({
       aria-label="Image carousel"
       tabIndex={0}
     >
-      {morphItems && (
-        <div className="flex-carousel__morph-stage" aria-hidden="true">
-          <div
-            ref={morphBoxRef}
-            className="flex-carousel__morph"
-            style={{
-              borderRadius: `${radius}px`
-            }}
-          >
-            <MorphSlider
-              ref={morphSliderRef}
-              items={morphItems}
-              startIndex={0}
-              transition="melt"
-              duration={0.95}
-              ease="power2.inOut"
-              intensity={0.62}
-              scale={2.4}
-              aberration={0.38}
-              drift={0}
-              currentScale={1.08}
-              vignette={0}
-              bufferSize={morphBufferRef.current}
-              active={Boolean(morphState)}
-              loop={false}
-              radius={radius}
-              overlayColor="#000000"
-              showCaptions={false}
-              showControls={false}
-              showIndicators={false}
-              interactive={false}
-              onReady={() => setMorphReady(true)}
-            />
-          </div>
-        </div>
-      )}
       {captions && current && revealed && (
         <div className="flex-carousel__caption" aria-hidden="true">
           <span key={active} className="flex-carousel__title">

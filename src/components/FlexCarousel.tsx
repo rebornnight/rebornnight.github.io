@@ -550,6 +550,7 @@ const FlexCarousel = ({
     let resnap = false;
     let hover = '';
     let lift = 1;
+    let lastHalfPx = -1;
     let energy = 0;
     let lastPos = 0;
     const lens = { x: 0, y: 0, vx: 0, vy: 0, ready: false };
@@ -659,9 +660,15 @@ const FlexCarousel = ({
     };
 
     const metrics = (s: CarouselSettings): CarouselMetrics => {
-      const cardH = Math.max(24, s.cardHeight * height);
+      const isNarrow = width < 640;
+      const baseH = Math.max(24, s.cardHeight * height);
+      const cardH = isNarrow ? Math.min(baseH, width * 0.62) : baseH;
+      const maxCardW = isNarrow ? width * 0.6 : width * 0.48;
       const fixed = FIT_ASPECT[s.fit];
-      const widths = slots.map(slot => (fixed || slot.aspect) * cardH);
+      const widths = slots.map(slot => {
+        const rawW = (fixed || slot.aspect) * cardH;
+        return Math.min(rawW, maxCardW);
+      });
       const centers: number[] = [];
       let cursor = 0;
       for (let i = 0; i < widths.length; i++) {
@@ -846,6 +853,12 @@ const FlexCarousel = ({
       const n = slots.length;
       let animating = false;
 
+      const halfPx = m.cardH * 0.5;
+      if (Math.abs(halfPx - lastHalfPx) > 0.5) {
+        lastHalfPx = halfPx;
+        container.style.setProperty('--flex-carousel-half', `${halfPx.toFixed(1)}px`);
+      }
+
       if (resnap) {
         goal = snapPoint(m, goal);
         pos = goal;
@@ -1024,8 +1037,11 @@ const FlexCarousel = ({
       if (Math.abs(aimX - lens.x) + Math.abs(aimY - lens.y) > 0.2 || Math.abs(lens.vx) + Math.abs(lens.vy) > 0.5)
         animating = true;
 
+      const isNarrow = width < 640;
+      const effectiveLensW = isNarrow ? Math.max(s.lensWidth, 0.88) : s.lensWidth;
+      const effectiveBend = isNarrow ? s.bend * 0.45 : s.bend;
       const cardH = m.cardH;
-      let halfW = (s.lensWidth * width) / 2;
+      let halfW = (effectiveLensW * width) / 2;
       let halfH = (s.lensHeight * width) / 2;
       const squash = Math.abs(deform) * liquidAmount;
       halfW *= 1 + squash * 0.16;
@@ -1069,12 +1085,13 @@ const FlexCarousel = ({
             let scale = shrink * (fx ? fx.scale : 1);
             let alpha = fx ? fx.alpha : 1;
             if (focusAmount > 0) {
-              if (i === focus.index && Math.abs(rel) < w) {
+              if (i === focus.index && Math.abs(rel) < m.loop * 0.5) {
                 scale *= 1 + (focusScale - 1) * focusEase;
+                x += (homeX - x) * focusEase;
               } else {
                 const order = Math.min(Math.abs(rel) / width, 1) * 0.25;
                 const part = easeInOut(focusAmount * 1.25 - order);
-                x += Math.sign(rel) * part * width * 0.7;
+                x += Math.sign(rel || 1) * part * width * 0.7;
                 alpha *= 1 - part;
               }
             }
@@ -1125,7 +1142,7 @@ const FlexCarousel = ({
         const inner = Math.max(4, s.reach * (spanW + spanH) * 0.5);
         lensUniforms.uInner.value = inner;
         lensUniforms.uOuter.value = inner * 1.6;
-        lensUniforms.uFlow.value = s.bend * (spanW + spanH) * 0.45;
+        lensUniforms.uFlow.value = effectiveBend * (spanW + spanH) * 0.45;
         lensUniforms.uCurl.value = s.curl === 'rise' ? 1 : s.curl === 'fall' ? -1 : 0;
         lensUniforms.uDispersion.value = s.dispersion * 0.12 * (1 + Math.abs(deform) * liquidAmount * 1.2);
         lensUniforms.uStrength.value = effects.strength * (1 - focusEase);
@@ -1260,16 +1277,15 @@ const FlexCarousel = ({
       const [x, y] = localPoint(e);
       const hit = instances.find(inst => x >= inst.x0 && x <= inst.x1 && y >= inst.y0 && y <= inst.y1);
       if (!hit) return;
-      if (hasConveyorDrift || (hit.index === activeIndex && Math.abs(goal - pos) < 2)) {
-        callbacksRef.current.onSelect?.(hit.index, itemsRef.current[hit.index]);
-        if (s.focusOnClick) openFocus(hit.index);
-      } else {
-        const rel = (hit.x0 + hit.x1) / 2 - width / 2;
-        goal = snapPoint(m, pos + rel);
-        mode = 'spring';
-        if (s.focusOnClick) focus.pending = hit.index;
-        start();
+
+      const rel = (hit.x0 + hit.x1) / 2 - width / 2;
+      goal = pos + rel;
+      mode = 'spring';
+      callbacksRef.current.onSelect?.(hit.index, itemsRef.current[hit.index]);
+      if (s.focusOnClick) {
+        openFocus(hit.index);
       }
+      start();
     };
 
     const onPointerLeave = () => {

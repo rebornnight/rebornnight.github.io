@@ -24,6 +24,7 @@ const DRIFT_SPEEDS = [-18, 18, -18, 18] as const;
               client:load
               items={category.items}
               preset={PRESETS[index % PRESETS.length]}
+              curl="twist"
               intro="none"
               driftSpeed={DRIFT_SPEEDS[index % DRIFT_SPEEDS.length]}
               captureWheel={false}

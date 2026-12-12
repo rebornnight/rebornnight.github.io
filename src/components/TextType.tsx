@@ -13,6 +13,7 @@ export interface TextTypeProps extends HTMLAttributes<HTMLElement> {
   initialDelay?: number;
   pauseDuration?: number;
   deletePauseDuration?: number;
+  loopDelay?: number;
   deletingSpeed?: number;
   loop?: boolean;
   className?: string;
@@ -35,6 +36,7 @@ const TextType = ({
   initialDelay = 0,
   pauseDuration = 2000,
   deletePauseDuration = 220,
+  loopDelay,
   deletingSpeed = 30,
   loop = true,
   className = '',
@@ -155,13 +157,15 @@ const TextType = ({
           variableSpeed ? getRandomSpeed() : typingSpeed
         );
       } else if (textArray.length > 1) {
-        if (!loop && currentTextIndex === textArray.length - 1) {
+        const isLast = currentTextIndex === textArray.length - 1;
+        if (!loop && isLast) {
           onSentenceComplete?.(textArray[currentTextIndex], currentTextIndex);
           return;
         }
+        const waitMs = isLast && loopDelay !== undefined ? loopDelay : pauseDuration;
         timeout = setTimeout(() => {
           setIsDeleting(true);
-        }, pauseDuration);
+        }, waitMs);
       }
     };
 
@@ -182,6 +186,7 @@ const TextType = ({
     deletingSpeed,
     pauseDuration,
     deletePauseDuration,
+    loopDelay,
     textArray,
     currentTextIndex,
     loop,

@@ -57,7 +57,8 @@ const HobbyHeroType = () => {
         deletingSpeed={lang === 'zh-CN' ? 60 : 40}
         pauseDuration={1400}
         deletePauseDuration={220}
-        loop={false}
+        loopDelay={5000}
+        loop
         showCursor
         cursorCharacter="|"
         cursorBlinkDuration={0.5}

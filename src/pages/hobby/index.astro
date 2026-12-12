@@ -3,20 +3,20 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import Header from "../../components/Header.astro";
 import AboutFooter from "../../components/AboutFooter.astro";
 import FlexCarousel from "../../components/FlexCarousel";
-import { HOBBY_CATEGORIES, HOBBY_LEAD } from "../../data/hobby";
+import { HOBBY_CATEGORIES, HOBBY_INTRO } from "../../data/hobby";
 
 const PRESETS = ["liquid", "ribbon", "vortex", "arch"] as const;
 const DRIFT_SPEEDS = [18, -18, 18, -18] as const;
 ---
 
-<BaseLayout title="Hobby · rebornnight" description={HOBBY_LEAD} pageName="Hobby">
+<BaseLayout title="Hobby · rebornnight" description={HOBBY_INTRO} pageName="Hobby">
   <Header activePage="hobby" />
 
   <main class="hobby-page">
     <header class="hobby-head">
       <div class="hobby-head__inner">
         <span class="hobby-head__kicker">Hobby</span>
-        <h1 class="hobby-head__lead">{HOBBY_LEAD}</h1>
+        <h1 class="hobby-head__lead">{HOBBY_INTRO}</h1>
       </div>
     </header>
 

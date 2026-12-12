@@ -33,7 +33,10 @@
   left: 0;
   right: 0;
   z-index: 4;
-  top: calc(50% + var(--flex-carousel-half) * var(--flex-carousel-lift, 1) + 22px);
+  top: min(
+    calc(50% + var(--flex-carousel-half) * var(--flex-carousel-lift, 1) + 22px),
+    calc(100% - 64px)
+  );
   display: flex;
   flex-direction: column;
   align-items: center;

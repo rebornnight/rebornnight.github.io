@@ -846,15 +846,43 @@ const FlexCarousel = ({
     };
 
     const metrics = (s: ResolvedSettings): CarouselMetrics => {
-      const cardH = Math.max(24, s.cardHeight * height);
       const fixed = FIT_ASPECT[s.fit];
-      const widths = slots.map(slot => (fixed || slot.aspect) * cardH);
+      const aspects = slots.map(slot => fixed || slot.aspect);
+      const avgAspect = aspects.length
+        ? aspects.reduce((sum, aspect) => sum + aspect, 0) / aspects.length
+        : 0.8;
+
+      // 基础尺寸只取决于容器高度，保证窄窗口下的既有观感原样保留。
+      const baseCardH = Math.max(24, s.cardHeight * height);
+
+      // 宽度补偿：窗口拉宽时同步放大卡片，让一屏始终露出同样多的卡片，
+      // 而不是把同一张卡片挤成缩略图。窄窗口算出的值不会超过基础尺寸，
+      // 因此小屏效果完全不变。
+      const targetVisible =
+        width < 600 ? 2.6 : width < 900 ? 5 : width < 1300 ? 4.8 : width < 1800 ? 5.2 : 5.6;
+      const widthBudget = width / targetVisible - s.gap;
+      const cardHByWidth = widthBudget / Math.max(avgAspect, 0.1);
+      // 上限定在容器高度：标题条要留在卡片下方，卡片一旦高过容器就会被
+      // overflow 裁掉，连带把 caption 顶出可视区。
+      const cardH = Math.max(
+        24,
+        Math.min(Math.max(baseCardH, cardHByWidth), height)
+      );
+
+      const widths = aspects.map(aspect => aspect * cardH);
       const centers: number[] = [];
       let cursor = 0;
       for (let i = 0; i < widths.length; i++) {
         centers.push(cursor + widths[i] / 2);
         cursor += widths[i] + s.gap;
       }
+
+      // 标题/计数条跟着实际卡片高度走。内联样式里的 --flex-carousel-half
+      // 取自 props 的固定比例，窗口变宽、卡片被放大后必须同步刷新，
+      // 否则文字会压进封面里。
+      const half = Math.min(Math.max(cardH / Math.max(height, 1), 0.05), 1.2) * 50;
+      container.style.setProperty('--flex-carousel-half', `${half.toFixed(3)}%`);
+
       return { cardH, widths, centers, gap: s.gap, loop: Math.max(cursor, 1) };
     };
 

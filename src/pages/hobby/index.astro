@@ -92,7 +92,9 @@ import { hobbyCategories } from "../../data/hobby";
 
   .hobby-carousel-wrap {
     width: 100%;
-    height: clamp(380px, 56vh, 560px);
+    /* 原规则保持不动；只有 24vw 超过 560px（约 2333px 以上）时才额外加高，
+       给按宽度放大后的卡片腾出纵向空间。窄屏与常见桌面完全不受影响。 */
+    height: max(clamp(380px, 56vh, 560px), min(24vw, 720px));
     position: relative;
   }
 

@@ -1,29 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Renderer, Program, Mesh, Triangle, Plane, Texture, RenderTarget } from 'ogl';
-import { gsap } from 'gsap';
 
-import MorphSlider, { type MorphSliderHandle } from './MorphSlider';
 import './FlexCarousel.css';
 
 export interface FlexCarouselItem {
   src: string;
-  wideSrc?: string;
   alt?: string;
   title?: string;
   subtitle?: string;
-}
-
-interface MorphFocusState {
-  index: number;
-  src: string;
-  wideSrc: string;
-  startW: number;
-  startH: number;
-  targetW: number;
-  targetH: number;
 }
 
 export type FlexCarouselPreset = 'liquid' | 'ribbon' | 'vortex' | 'arch';
@@ -409,29 +396,11 @@ const FlexCarousel = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const settingsRef = useRef<CarouselSettings | null>(null);
   const itemsRef = useRef<FlexCarouselItem[]>(items);
-  const engineRef = useRef<{
-    wake: () => void;
-    setItems: (next: FlexCarouselItem[]) => void;
-    finishMorphClose: () => void;
-  } | null>(null);
+  const engineRef = useRef<{ wake: () => void; setItems: (next: FlexCarouselItem[]) => void } | null>(null);
   const callbacksRef = useRef({ onChange, onSelect });
   const [active, setActive] = useState(0);
   const [revealed, setRevealed] = useState(intro === 'none');
   const [focusOpen, setFocusOpen] = useState(false);
-  const [morphState, setMorphState] = useState<MorphFocusState | null>(null);
-  const [morphReady, setMorphReady] = useState(false);
-  const morphBoxRef = useRef<HTMLDivElement>(null);
-  const morphSliderRef = useRef<MorphSliderHandle>(null);
-  const morphTimelineRef = useRef<gsap.core.Timeline | null>(null);
-  const morphActiveRef = useRef(false);
-  const morphClosingRef = useRef(false);
-  const morphHidesCardRef = useRef(false);
-  const morphReadyRef = useRef(false);
-  const morphDimRef = useRef<{ w: number; h: number }>({ w: 1, h: 1 });
-  const morphBufferRef = useRef<[number, number]>([860, 480]);
-  const morphPairRef = useRef<{ src: string; wideSrc: string } | null>(null);
-  const reverseMorphCloseRef = useRef<() => void>(() => {});
-  const preloadedWideRef = useRef<Set<string>>(new Set());
 
   const base = BEND_PRESETS[preset] || BEND_PRESETS.liquid;
   const pick = <K extends keyof BendConfig>(value: BendConfig[K] | undefined | null, key: K): BendConfig[K] =>
@@ -439,26 +408,6 @@ const FlexCarousel = ({
 
   const list = items && items.length ? items : DEFAULT_ITEMS;
   const itemsKey = list.map(item => item.src).join('|');
-  const firstWideItem = useMemo(() => list.find(item => Boolean(item.wideSrc)), [list]);
-
-  if (morphState) {
-    morphPairRef.current = { src: morphState.src, wideSrc: morphState.wideSrc };
-    morphBufferRef.current = [
-      Math.max(morphBufferRef.current[0], Math.ceil(Math.max(morphState.startW, morphState.targetW))),
-      Math.max(morphBufferRef.current[1], Math.ceil(Math.max(morphState.startH, morphState.targetH)))
-    ];
-  } else if (!morphPairRef.current && firstWideItem?.wideSrc) {
-    morphPairRef.current = { src: firstWideItem.src, wideSrc: firstWideItem.wideSrc };
-  }
-
-  const pairSrc = morphPairRef.current?.src ?? '';
-  const pairWide = morphPairRef.current?.wideSrc ?? '';
-  const morphItems = useMemo(
-    () => (pairSrc && pairWide ? [{ image: pairSrc }, { image: pairWide }] : undefined),
-    [pairSrc, pairWide]
-  );
-
-  morphReadyRef.current = morphReady;
 
   useEffect(() => {
     itemsRef.current = list;
@@ -492,124 +441,6 @@ const FlexCarousel = ({
   useEffect(() => {
     engineRef.current?.setItems(itemsRef.current);
   }, [itemsKey]);
-
-  useEffect(() => {
-    if (!morphState) return undefined;
-    const box = morphBoxRef.current;
-    if (!box) return undefined;
-
-    const alreadyReady = morphReady || (morphSliderRef.current?.isReady() ?? false);
-    if (!alreadyReady) {
-      morphDimRef.current = { w: morphState.startW, h: morphState.startH };
-      gsap.set(box, {
-        width: morphState.startW,
-        height: morphState.startH,
-        opacity: 0
-      });
-      return undefined;
-    }
-
-    if (!morphReady) setMorphReady(true);
-
-    morphTimelineRef.current?.kill();
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const dim = { w: morphState.startW, h: morphState.startH };
-    morphDimRef.current = dim;
-    box.style.width = `${dim.w}px`;
-    box.style.height = `${dim.h}px`;
-    morphSliderRef.current?.resetToStart();
-    morphSliderRef.current?.resize(dim.w, dim.h);
-
-    const tl = gsap.timeline();
-    morphTimelineRef.current = tl;
-
-    tl.to(box, {
-      opacity: 1,
-      duration: reduced ? 0.04 : 0.05,
-      ease: 'none',
-      onComplete: () => {
-        morphHidesCardRef.current = true;
-        engineRef.current?.wake();
-      }
-    }).to(dim, {
-      w: morphState.targetW,
-      h: morphState.targetH,
-      duration: reduced ? 0.28 : 0.88,
-      ease: 'power3.inOut',
-      onStart: () => {
-        morphSliderRef.current?.next();
-      },
-      onUpdate: () => {
-        morphDimRef.current = dim;
-        box.style.width = `${dim.w}px`;
-        box.style.height = `${dim.h}px`;
-        morphSliderRef.current?.resize(dim.w, dim.h);
-      }
-    });
-
-    return () => {
-      tl.kill();
-    };
-  }, [morphState, morphReady]);
-
-  useEffect(() => {
-    reverseMorphCloseRef.current = () => {
-      const box = morphBoxRef.current;
-      if (!morphState || morphClosingRef.current) return;
-      morphClosingRef.current = true;
-      morphTimelineRef.current?.kill();
-
-      if (!box || !morphReadyRef.current) {
-        if (box) gsap.set(box, { opacity: 0 });
-        morphSliderRef.current?.resetToStart();
-        morphActiveRef.current = false;
-        morphClosingRef.current = false;
-        morphHidesCardRef.current = false;
-        setMorphState(null);
-        setMorphReady(false);
-        engineRef.current?.finishMorphClose();
-        return;
-      }
-
-      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-      const dim = { w: morphDimRef.current.w, h: morphDimRef.current.h };
-      const morphDur = reduced ? 0.22 : 0.46;
-      const tl = gsap.timeline({
-        onComplete: () => {
-          morphActiveRef.current = false;
-          morphClosingRef.current = false;
-          setMorphState(null);
-          setMorphReady(false);
-        }
-      });
-      morphTimelineRef.current = tl;
-
-      tl.call(() => {
-        morphSliderRef.current?.reverseToStart(morphDur);
-      })
-        .to(dim, {
-          w: morphState.startW,
-          h: morphState.startH,
-          duration: morphDur,
-          ease: 'power3.inOut',
-          onUpdate: () => {
-            morphDimRef.current = dim;
-            box.style.width = `${dim.w}px`;
-            box.style.height = `${dim.h}px`;
-            morphSliderRef.current?.resize(dim.w, dim.h);
-          }
-        })
-        .call(() => {
-          morphHidesCardRef.current = false;
-          engineRef.current?.finishMorphClose();
-        })
-        .to(box, {
-          opacity: 0,
-          duration: reduced ? 0.04 : 0.06,
-          ease: 'none'
-        });
-    };
-  }, [morphState]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -747,7 +578,7 @@ const FlexCarousel = ({
       done: false,
       readyAt: 0
     };
-    const focus = { index: -1, pending: -1, t: 0, v: 0, target: 0, morphLaunched: false };
+    const focus = { index: -1, pending: -1, t: 0, v: 0, target: 0 };
     let instances: CardInstance[] = [];
 
     const loadSlot = (item: FlexCarouselItem, index: number): CarouselSlot => {
@@ -826,15 +657,6 @@ const FlexCarousel = ({
       focus.t = 0;
       focus.v = 0;
       focus.pending = -1;
-      focus.morphLaunched = false;
-      if (morphBoxRef.current) gsap.set(morphBoxRef.current, { opacity: 0 });
-      morphTimelineRef.current?.kill();
-      morphSliderRef.current?.resetToStart();
-      morphActiveRef.current = false;
-      morphClosingRef.current = false;
-      morphHidesCardRef.current = false;
-      setMorphState(null);
-      setMorphReady(false);
       setFocusOpen(false);
       introState.readyAt = performance.now();
       dirty = true;
@@ -912,51 +734,18 @@ const FlexCarousel = ({
       start();
     };
 
-    const preloadWide = (wideSrc?: string) => {
-      if (!wideSrc || preloadedWideRef.current.has(wideSrc)) return;
-      preloadedWideRef.current.add(wideSrc);
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = wideSrc;
-    };
-
     const openFocus = (index: number) => {
       focus.index = index;
       focus.pending = -1;
       focus.target = 1;
-      focus.morphLaunched = false;
-      preloadWide(itemsRef.current[index]?.wideSrc);
       setFocusOpen(true);
       dirty = true;
       start();
     };
 
-    const finishMorphClose = () => {
+    const closeFocus = () => {
       focus.pending = -1;
-      focus.morphLaunched = false;
-      if (focus.target === 0) return;
-      focus.target = 0;
-      setFocusOpen(false);
-      dirty = true;
-      start();
-    };
-
-    const closeFocus = (immediate = false) => {
-      focus.pending = -1;
-      if (focus.target === 0 && !morphActiveRef.current) return false;
-      if (!immediate && morphActiveRef.current) {
-        reverseMorphCloseRef.current();
-        return true;
-      }
-      if (morphBoxRef.current) gsap.set(morphBoxRef.current, { opacity: 0 });
-      morphTimelineRef.current?.kill();
-      morphSliderRef.current?.resetToStart();
-      morphActiveRef.current = false;
-      morphClosingRef.current = false;
-      morphHidesCardRef.current = false;
-      setMorphState(null);
-      setMorphReady(false);
-      focus.morphLaunched = false;
+      if (focus.target === 0) return false;
       focus.target = 0;
       setFocusOpen(false);
       dirty = true;
@@ -1130,7 +919,6 @@ const FlexCarousel = ({
         focus.target > 0 ||
         focus.t > 0.01 ||
         focus.pending >= 0 ||
-        morphActiveRef.current ||
         introState.running;
 
       if (mode === 'wheel' && now - wheelAt > 150) {
@@ -1246,48 +1034,6 @@ const FlexCarousel = ({
         container.style.setProperty('--flex-carousel-lift', lift.toFixed(4));
       }
 
-      if (
-        focus.target === 1 &&
-        !focus.morphLaunched &&
-        focus.t >= 0.992 &&
-        Math.abs(goal - pos) < 1.0 &&
-        energy < 0.02 &&
-        focus.index >= 0 &&
-        focus.index < itemsRef.current.length
-      ) {
-        const focusedItem = itemsRef.current[focus.index];
-        if (focusedItem?.wideSrc) {
-          focus.morphLaunched = true;
-          const startW = Math.max(48, Number((focusW * focusScale).toFixed(2)));
-          const startH = Math.max(48, Number((m.cardH * focusScale).toFixed(2)));
-          const maxLandscapeW = isNarrow ? width * 0.92 : Math.min(width * 0.86, 860);
-          const maxLandscapeH = isNarrow
-            ? Math.max(startH, maxFocusH)
-            : height < 440
-              ? height * 0.56
-              : height * 0.68;
-          const ratio = 16 / 9;
-          let targetW = Math.min(maxLandscapeW, maxLandscapeH * ratio);
-          let targetH = targetW / ratio;
-          if (targetH > maxLandscapeH) {
-            targetH = maxLandscapeH;
-            targetW = targetH * ratio;
-          }
-          morphActiveRef.current = true;
-          morphClosingRef.current = false;
-          setMorphReady(false);
-          setMorphState({
-            index: focus.index,
-            src: focusedItem.src,
-            wideSrc: focusedItem.wideSrc,
-            startW,
-            startH,
-            targetW: Math.round(targetW),
-            targetH: Math.round(targetH)
-          });
-        }
-      }
-
       const effects = introEffects();
 
       const follow = s.followCursor && pointer.over && !pointer.dragging && !pointer.touch && focus.target === 0;
@@ -1357,7 +1103,6 @@ const FlexCarousel = ({
               if (i === focus.index && Math.abs(rel) < m.loop * 0.5) {
                 scale *= 1 + (focusScale - 1) * focusEase;
                 x += (homeX - x) * focusEase;
-                if (morphHidesCardRef.current) alpha = 0;
               } else {
                 const order = Math.min(Math.abs(rel) / width, 1) * 0.25;
                 const part = easeInOut(focusAmount * 1.25 - order);
@@ -1425,7 +1170,7 @@ const FlexCarousel = ({
         const hit = instances.find(
           inst => pointer.x >= inst.x0 && pointer.x <= inst.x1 && pointer.y >= inst.y0 && pointer.y <= inst.y1
         );
-        if (focus.target > 0 || morphActiveRef.current) nextHover = 'close';
+        if (focus.target > 0) nextHover = 'close';
         else if (hit) nextHover = 'open';
       }
       if (nextHover !== hover) {
@@ -1492,7 +1237,7 @@ const FlexCarousel = ({
               pointer.dragging = true;
               pointer.startX = x;
               pointer.startPos = pos;
-              closeFocus(true);
+              closeFocus();
               container.setAttribute('data-dragging', '');
             }
           } else {
@@ -1504,7 +1249,7 @@ const FlexCarousel = ({
               pointer.dragging = true;
               pointer.startX = x;
               pointer.startPos = pos;
-              closeFocus(true);
+              closeFocus();
               try {
                 container.setPointerCapture(e.pointerId);
               } catch {
@@ -1682,8 +1427,7 @@ const FlexCarousel = ({
         dirty = true;
         start();
       },
-      setItems,
-      finishMorphClose
+      setItems
     };
 
     resize();
@@ -1708,7 +1452,6 @@ const FlexCarousel = ({
       document.removeEventListener('visibilitychange', onVisibility);
       slots.forEach(slot => slot.dispose());
       slots = [];
-      morphTimelineRef.current?.kill();
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };
@@ -1727,42 +1470,6 @@ const FlexCarousel = ({
       aria-label="Image carousel"
       tabIndex={0}
     >
-      {morphItems && (
-        <div className="flex-carousel__morph-stage" aria-hidden="true">
-          <div
-            ref={morphBoxRef}
-            className="flex-carousel__morph"
-            style={{
-              borderRadius: `${radius}px`
-            }}
-          >
-            <MorphSlider
-              ref={morphSliderRef}
-              items={morphItems}
-              startIndex={0}
-              transition="melt"
-              duration={0.95}
-              ease="power2.inOut"
-              intensity={0.62}
-              scale={2.4}
-              aberration={0.38}
-              drift={0}
-              currentScale={1.08}
-              vignette={0}
-              bufferSize={morphBufferRef.current}
-              active={Boolean(morphState)}
-              loop={false}
-              radius={radius}
-              overlayColor="#000000"
-              showCaptions={false}
-              showControls={false}
-              showIndicators={false}
-              interactive={false}
-              onReady={() => setMorphReady(true)}
-            />
-          </div>
-        </div>
-      )}
       {captions && current && revealed && (
         <div className="flex-carousel__caption" aria-hidden="true">
           <span key={active} className="flex-carousel__title">

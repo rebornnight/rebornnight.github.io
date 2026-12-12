@@ -38,7 +38,7 @@ const personId = `${siteUrl}#rebornnight`;
 const isHome = transitionRoute === "";
 const pageType = type === "article" ? "BlogPosting"
   : transitionRoute === "about" ? "ProfilePage"
-  : ["work", "writing"].includes(transitionRoute) ? "CollectionPage"
+  : ["work", "hobby", "hobby/anime", "hobby/movies", "hobby/games", "hobby/books"].includes(transitionRoute) ? "CollectionPage"
   : "WebPage";
 const structuredData = {
   "@context": "https://schema.org",

@@ -1,0 +1,131 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { hobbyCategories, type HobbyCategory } from "../data/hobby";
+
+interface Props {
+  category: HobbyCategory;
+}
+
+const { category } = Astro.props;
+const others = hobbyCategories.filter((item) => item.slug !== category.slug);
+---
+
+<BaseLayout title={`${category.title} | Hobby | rebornnight`} description={category.description}>
+  <article class="hobby-detail hobby-shell">
+    <header class="hobby-detail-head">
+      <a class="hobby-back" href="/hobby/">← Back to Hobby</a>
+      <h1>{category.title}</h1>
+    </header>
+
+    <section class="hobby-blank" aria-label="Blank article page">
+      <p class="hobby-blank-title">Blank page</p>
+    </section>
+
+    <nav class="hobby-siblings" aria-label="More categories">
+      <span class="hobby-siblings-label">MORE CATEGORIES</span>
+      <div class="hobby-siblings-links">
+        {others.map((item) => (
+          <a href={item.href}>
+            <span>{item.number} · </span><span>{item.title}</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        ))}
+      </div>
+    </nav>
+  </article>
+</BaseLayout>
+
+<style>
+  .hobby-shell {
+    width: 84%;
+    max-width: 1120px;
+    margin-inline: auto;
+  }
+
+  .hobby-detail {
+    padding-top: clamp(136px, 20vh, 220px);
+    padding-bottom: clamp(88px, 12vw, 160px);
+  }
+
+  .hobby-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 32px;
+    color: var(--muted);
+    font: 400 12px/1.5 var(--mono);
+    transition: color .2s ease, transform .2s ease;
+  }
+
+  .hobby-back:hover {
+    color: var(--accent);
+    transform: translateX(-3px);
+  }
+
+  .hobby-detail-head h1 {
+    margin: 0;
+    font-size: clamp(44px, 6.5vw, 88px);
+    font-weight: 500;
+    letter-spacing: -.045em;
+    line-height: 1.08;
+  }
+
+  .hobby-blank {
+    margin-top: clamp(48px, 7vw, 80px);
+    padding: clamp(56px, 8vw, 112px) clamp(24px, 4vw, 48px);
+    border: 1px dashed var(--line);
+    text-align: center;
+  }
+
+  .hobby-blank-title {
+    margin: 0;
+    color: var(--muted);
+    font: 400 14px/1.5 var(--mono);
+  }
+
+  .hobby-siblings {
+    margin-top: clamp(56px, 8vw, 96px);
+    padding-top: 28px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .hobby-siblings-label {
+    color: var(--muted);
+    font: 400 11px/1.5 var(--mono);
+    letter-spacing: .06em;
+  }
+
+  .hobby-siblings-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px 28px;
+  }
+
+  .hobby-siblings-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    transition: color .2s ease;
+  }
+
+  .hobby-siblings-links a:hover {
+    color: var(--accent);
+  }
+
+  @media (max-width: 600px) {
+    .hobby-shell {
+      width: auto;
+      margin-inline: 24px;
+    }
+
+    .hobby-detail {
+      padding-top: 112px;
+    }
+  }
+</style>

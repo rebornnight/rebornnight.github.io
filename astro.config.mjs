@@ -1,4 +1,5 @@
 import { defineConfig } from "astro/config";
+import react from "@astrojs/react";
 import sitemap from "@astrojs/sitemap";
 import process from "node:process";
 
@@ -17,7 +18,7 @@ export default defineConfig({
   devToolbar: {
     enabled: false
   },
-  integrations: [sitemap()],
+  integrations: [react(), sitemap()],
   build: {
     format: "directory"
   }

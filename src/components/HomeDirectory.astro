@@ -1,9 +1,7 @@
 ---
 import { featuredProjects } from "../config/projects";
-import { externalWriting } from "../data/external-writing";
 
 const project = featuredProjects[0];
-const article = externalWriting.find((item) => item.media && item.externalUrl)!;
 ---
 
 <div class="home-editorial" data-home-directory>
@@ -22,14 +20,11 @@ const article = externalWriting.find((item) => item.media && item.externalUrl)!;
         </div>
         <span class="row-arrow" aria-hidden="true">↗</span>
       </a>
-      <a class="index-row writing-row" data-directory-peek="writing" href="/writing/" aria-labelledby="writing-label" data-reveal>
+      <a class="index-row writing-row" data-directory-peek="hobby" href="/hobby/" aria-labelledby="hobby-label" data-reveal>
         <span class="row-number mono" aria-hidden="true">02</span>
-        <div class="row-heading"><h3 id="writing-label">WRITING<span>Writing & field notes</span></h3></div>
+        <div class="row-heading"><h3 id="hobby-label">HOBBY<span>Anime · Movies · Games · Books</span></h3></div>
         <div class="row-preview writing-preview">
-          {article.media && <img class="article-image" src={article.media.src} width={article.media.width} height={article.media.height} alt={article.media.alt} loading="lazy" decoding="async" />}
-          <p class="article-meta mono">{article.platform} / {article.publishDate?.replaceAll("-", ".")}</p>
-          <p class="article-title" lang="zh-CN" data-preserve-language>{article.title}</p>
-          <p class="article-excerpt">{article.description}</p>
+          <p class="article-title">When you’re bored, you can check out...</p>
         </div>
         <span class="row-arrow" aria-hidden="true">↗</span>
       </a>
@@ -52,9 +47,8 @@ const article = externalWriting.find((item) => item.media && item.externalUrl)!;
     <img src={project.gallery[0].src} alt="" width={project.gallery[0].width} height={project.gallery[0].height} loading="lazy" decoding="async" />
     <div class="peek-caption"><span>{project.title}</span><span>VIEW WORK ↗</span></div>
   </div>
-  <div class="peek-card" data-directory-card="writing" hidden>
-    {article.media && <img src={article.media.src} width={article.media.width} height={article.media.height} alt="" loading="lazy" decoding="async" />}
-    <div class="peek-writing-copy"><span class="mono">FROM THE NOTEBOOK</span><p lang="zh-CN" data-preserve-language>{article.title}</p></div>
+  <div class="peek-card" data-directory-card="hobby" hidden>
+    <div class="peek-writing-copy"><p>When you’re bored, you can check out...</p></div>
   </div>
 </div>
 <script>
@@ -129,9 +123,8 @@ const article = externalWriting.find((item) => item.media && item.externalUrl)!;
   .directory-peek.is-visible .peek-card { transform: scale(1) rotate(2deg); clip-path: inset(0); }
   .peek-card img { display: block; width: 100%; height: auto; aspect-ratio: 16/10; object-fit: contain; background: #0f0f0f; }
   .peek-caption { display: flex; justify-content: space-between; gap: 15px; padding: 14px 6px 8px; font: 11px var(--mono); }
-  .peek-writing-copy { padding: 14px 6px 8px; }
-  .peek-writing-copy > span { color: #777; font-size: 9px; }
-  .peek-writing-copy p { margin: 8px 0 0; font-size: 16px; line-height: 1.6; }
+  .peek-writing-copy { padding: 12px 6px; }
+  .peek-writing-copy p { margin: 0; font-size: 16px; line-height: 1.6; }
   @media (min-width: 760px) and (hover: hover) and (pointer: fine) {
     [data-directory-ready] :is(.work-row, .writing-row) .row-preview { display: none; }
     [data-directory-ready] :is(.work-row, .writing-row) .row-heading { grid-column: 2 / 4; }

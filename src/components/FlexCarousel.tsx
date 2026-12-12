@@ -463,6 +463,8 @@ const FlexCarousel = ({
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.height = '100%';
+    canvas.style.touchAction = 'pan-y';
+    canvas.style.pointerEvents = 'none';
     canvas.setAttribute('aria-hidden', 'true');
     container.prepend(canvas);
 
@@ -1222,24 +1224,39 @@ const FlexCarousel = ({
       if (pointer.down && e.pointerId === pointer.id) {
         const dx = x - pointer.startX;
         const dy = y - pointer.startY;
-        const slop = pointer.touch ? 8 : 5;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
         if (!pointer.dragging) {
-          // Release vertical gestures immediately so native page scroll works smoothly.
-          if (Math.abs(dy) >= slop && Math.abs(dy) >= Math.abs(dx)) {
-            pointer.down = false;
-            return;
-          }
-          if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
-            pointer.dragging = true;
-            pointer.startX = x;
-            pointer.startPos = pos;
-            closeFocus();
-            try {
-              container.setPointerCapture(e.pointerId);
-            } catch {
-              pointer.dragging = true;
+          // On touch, strictly favor vertical page scrolling unless the swipe is clearly horizontal.
+          if (pointer.touch) {
+            if (absDy >= 6 && absDy >= absDx * 0.75) {
+              pointer.down = false;
+              return;
             }
-            container.setAttribute('data-dragging', '');
+            if (absDx > 14 && absDx > absDy * 1.5) {
+              pointer.dragging = true;
+              pointer.startX = x;
+              pointer.startPos = pos;
+              closeFocus();
+              container.setAttribute('data-dragging', '');
+            }
+          } else {
+            if (absDy >= 5 && absDy >= absDx) {
+              pointer.down = false;
+              return;
+            }
+            if (absDx > 5 && absDx > absDy) {
+              pointer.dragging = true;
+              pointer.startX = x;
+              pointer.startPos = pos;
+              closeFocus();
+              try {
+                container.setPointerCapture(e.pointerId);
+              } catch {
+                pointer.dragging = true;
+              }
+              container.setAttribute('data-dragging', '');
+            }
           }
         }
         if (pointer.dragging) {

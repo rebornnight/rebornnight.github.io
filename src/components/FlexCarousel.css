@@ -8,8 +8,14 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
   outline: none;
+}
+
+.flex-carousel canvas {
+  touch-action: pan-y;
+  pointer-events: none;
 }
 
 .flex-carousel[data-hover='open'] {

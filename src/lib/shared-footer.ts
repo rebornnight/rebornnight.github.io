@@ -31,11 +31,23 @@ export function initSharedFooter() {
       arrow.style.setProperty("--contact-arrow-angle", next);
     }
   };
+  // Ease toward the scroll progress instead of snapping to it: mobile
+  // browser chrome showing/hiding changes innerHeight mid-scroll, which
+  // otherwise makes the curved edge jump the moment scrolling stops.
+  let currentProgress: number | null = null;
   const render = () => {
     frame = 0;
     if (!near) { if (settledFar) return; settledFar = true; }
     const bounds = footer.getBoundingClientRect();
-    const progress = Math.max(0, Math.min(1, (innerHeight - bounds.top) / Math.min(innerHeight, bounds.height)));
+    const target = Math.max(0, Math.min(1, (innerHeight - bounds.top) / Math.min(innerHeight, bounds.height)));
+    if (reduced() || currentProgress === null) {
+      currentProgress = target;
+    } else {
+      currentProgress += (target - currentProgress) * 0.18;
+      if (Math.abs(target - currentProgress) < 0.001) currentProgress = target;
+      else schedule();
+    }
+    const progress = currentProgress;
     footer.style.setProperty("--about-curve-scale", String(reduced() ? 0 : (1 - progress)));
     footer.style.setProperty("--about-footer-drift", `${reduced() ? 0 : (1 - progress) * -65}px`);
     document.body.classList.toggle("about-dark-footer", bounds.top < innerHeight - 40);

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import CircularText from './CircularText';
 
 type SiteLanguage = 'en' | 'zh-CN';
@@ -23,8 +22,6 @@ const readLanguage = (): SiteLanguage => {
 
 const FooterContactOrb = () => {
   const hostRef = useRef<HTMLSpanElement | null>(null);
-  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
-  const suppressClickRef = useRef(false);
   const [lang, setLang] = useState<SiteLanguage>('en');
   const [diameter, setDiameter] = useState(168);
 
@@ -57,53 +54,20 @@ const FooterContactOrb = () => {
     return () => observer.disconnect();
   }, []);
 
-  const ringSize = Math.max(96, diameter - 4);
-  const fontSize = Math.max(16, Math.round(ringSize * (lang === 'zh-CN' ? 0.165 : 0.225)));
-  const iconSize = Math.max(28, Math.round(ringSize * 0.3));
-
-  // The orb sits inside a link: a drag-to-spin must not turn into a click
-  // navigation on release, while a plain tap/click still follows the link.
-  const handlePointerDownCapture = (event: ReactPointerEvent<HTMLSpanElement>) => {
-    dragStartRef.current = { x: event.clientX, y: event.clientY };
-    suppressClickRef.current = false;
-  };
-
-  const handlePointerUpCapture = (event: ReactPointerEvent<HTMLSpanElement>) => {
-    const start = dragStartRef.current;
-    dragStartRef.current = null;
-    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) {
-      suppressClickRef.current = true;
-    }
-  };
-
-  const handleClickCapture = (event: ReactMouseEvent<HTMLSpanElement>) => {
-    if (!suppressClickRef.current) return;
-    suppressClickRef.current = false;
-    event.preventDefault();
-    event.stopPropagation();
-  };
+  const ringSize = Math.max(96, diameter - 12);
+  const fontSize = Math.max(14, Math.round(ringSize * (lang === 'zh-CN' ? 0.125 : 0.145)));
+  const iconSize = Math.max(24, Math.round(ringSize * 0.24));
 
   return (
-    <span
-      ref={hostRef}
-      className="footer-contact-orb"
-      data-preserve-language
-      onPointerDownCapture={handlePointerDownCapture}
-      onPointerUpCapture={handlePointerUpCapture}
-      onClickCapture={handleClickCapture}
-    >
+    <span ref={hostRef} className="footer-contact-orb" data-preserve-language>
       <CircularText
         text={RING_COPY[lang]}
-        onHover="speedUp"
-        direction="clockwise"
-        spinDuration={18}
+        spinDuration={0}
         size={ringSize}
         fontSize={fontSize}
-        fontWeight={800}
+        fontWeight={900}
         color="#fdfdfd"
         ring={false}
-        hoverTilt={18}
-        draggable
         className="footer-contact-circular"
       >
         <svg

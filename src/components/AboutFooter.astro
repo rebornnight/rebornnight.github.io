@@ -42,9 +42,9 @@ import FooterMaskedHeading from "./FooterMaskedHeading";
   .about-contact-heading h2 { font-size: clamp(40px, min(6.125vw, 12svh), 122px); line-height: 1.06; }
   .about-contact-heading h2 > span { display: flex; align-items: center; gap: 25px; }
   .about-contact-heading h2 img { width: .95em; height: .95em; border-radius: 50%; object-fit: cover; background: #eee; }
-  .footer-masked-heading { display: flex; align-items: flex-start; gap: 25px; width: 100%; }
-  .footer-masked-heading > img { width: clamp(56px, 6vw, 92px); height: clamp(56px, 6vw, 92px); margin-top: .12em; border-radius: 50%; object-fit: cover; background: #eee; flex: none; }
-  .footer-masked-heading .masked-heading { flex: 1; min-width: 0; }
+  .footer-masked-heading { position: relative; width: 100%; }
+  .footer-masked-heading > img { position: absolute; left: 0; top: .05em; width: clamp(38px, 5.8vw, 116px); height: clamp(38px, 5.8vw, 116px); border-radius: 50%; object-fit: cover; background: #eee; }
+  .footer-masked-heading .masked-heading__word:first-child { margin-left: calc(clamp(38px, 5.8vw, 116px) + 25px); }
   .about-contact-rule { position: relative; height: 1px; background: #484848; margin-top: clamp(56px, 10svh, 100px); }
   .about-contact-ball { position: absolute; right: 8%; top: 0; translate: 0 -50%; display: grid; place-items: center; width: clamp(156px, 13vw, 192px); height: clamp(156px, 13vw, 192px); border-radius: 50%; background: var(--accent); color: #fdfdfd; box-shadow: 0 16px 40px rgba(49, 102, 255, 0.28); transform: scale(var(--contact-scale, 1)); transition: transform 320ms cubic-bezier(.22,1,.36,1), box-shadow 320ms ease; }
   .footer-contact-orb { width: 100%; height: 100%; display: grid; place-items: center; }
@@ -80,7 +80,8 @@ import FooterMaskedHeading from "./FooterMaskedHeading";
     .about-contact-inner { padding: 20px 24px 0; }
     .about-contact-heading h2 { font-size: 10vw; }
     .about-contact-heading h2 > span { gap: 12px; }
-    .footer-masked-heading { gap: 12px; }
+    .footer-masked-heading > img { width: 9.5vw; height: 9.5vw; }
+    .footer-masked-heading .masked-heading__word:first-child { margin-left: calc(9.5vw + 12px); }
     .about-contact-rule { margin-top: 78px; }
     .about-contact-ball { width: 132px; height: 132px; right: 5%; }
     .about-contact-links { padding-top: 83px; padding-bottom: 70px; flex-direction: column; gap: 10px; }

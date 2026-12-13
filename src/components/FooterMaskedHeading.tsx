@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import MaskedHeading from './MaskedHeading';
 
 type SiteLanguage = 'en' | 'zh-CN';
@@ -20,8 +20,21 @@ const readLanguage = (): SiteLanguage => {
   }
 };
 
+// Match the original heading size: clamp(40px, min(6.125vw, 12svh), 122px),
+// and 10vw on small screens. MaskedHeading sizes type as a fraction of its
+// container width, so convert the target size into that fraction.
+const targetTextScale = (containerWidth: number): number => {
+  if (!containerWidth) return 0.09;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const fontSize = vw <= 600 ? vw * 0.1 : Math.min(122, Math.max(40, Math.min(vw * 0.06125, vh * 0.12)));
+  return fontSize / containerWidth;
+};
+
 const FooterMaskedHeading = () => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
   const [lang, setLang] = useState<SiteLanguage>('en');
+  const [textScale, setTextScale] = useState(0.09);
 
   useEffect(() => {
     setLang(readLanguage());
@@ -37,29 +50,35 @@ const FooterMaskedHeading = () => {
     };
   }, []);
 
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return undefined;
+
+    const syncScale = () => setTextScale(targetTextScale(host.clientWidth));
+    syncScale();
+    const observer = new ResizeObserver(syncScale);
+    observer.observe(host);
+    window.addEventListener('resize', syncScale);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', syncScale);
+    };
+  }, []);
+
   return (
-    <div className="footer-masked-heading" data-preserve-language>
+    <div ref={hostRef} className="footer-masked-heading" data-preserve-language>
       <img src="/rebornnight-avatar.png" alt="" width="80" height="80" />
       <MaskedHeading
         key={lang}
         text={HEADING_COPY[lang]}
         tag="h2"
-        src="/rebornnight-avatar.png"
+        mediaType="video"
+        src="https://www.reactbits.dev/assets/video/masked-heading.mp4"
         align="left"
-        weight={600}
+        weight={400}
         tracking={-0.035}
         lineHeight={1.06}
-        textScale={0.115}
-        fillScale={1.3}
-        parallax={22}
-        drift={14}
-        brightness={1.05}
-        saturation={1.1}
-        outline
-        outlineColor="rgba(253, 253, 253, 0.35)"
-        outlineWidth={1}
-        reveal="rise"
-        trigger="view"
+        textScale={textScale}
       />
     </div>
   );

@@ -1,16 +1,14 @@
-# Ansyn Lab
+# rebornnight
 
-第二版最终版（2026-09-10）。正式站：https://ansyn.me 。本地源代码是本站真源；设计师的 `7-an/lab` 仓库是设计参考。
-
-安寻 Ansyn 的长期个人网站：记录一个 07 后如何利用 AI、互联网和个人系统，从高中环境进入真实世界。网站是纯静态项目，不需要数据库、登录或后台服务，可部署到 Vercel、Netlify 或 Cloudflare Pages。
+个人网站源码仓库：`rebornnight/rebornnight.github.io`。线上地址：<https://rebornnight.github.io> 。
 
 ## 技术栈
 
-- Astro 5 + TypeScript（严格模式）
-- 原生 CSS 与少量原生浏览器脚本
-- Astro Sitemap
-- ESLint + Astro Check
-- Node.js 20 LTS（仓库包含 `.nvmrc`）
+- Astro 5 + React 19（`@astrojs/react`）+ TypeScript（严格模式）
+- WebGL / 3D / 动效：`ogl`、`three`、`d3-geo`、`gsap`、`lenis`
+- 原生 CSS 与页面内中英文切换（`src/lib/i18n.ts`、`src/data/translations.json`）
+- `@astrojs/sitemap`、ESLint + `@astrojs/check`
+- Node.js 20（仓库包含 `.nvmrc`）
 
 ## 安装与本地运行
 
@@ -19,7 +17,7 @@ npm install
 npm run dev
 ```
 
-开发服务器启动后，访问终端显示的本地地址，通常为 `http://localhost:4321`。
+开发服务器启动后访问终端输出地址，默认为 `http://localhost:4321`。
 
 ## 检查与生产构建
 
@@ -30,90 +28,60 @@ npm run build
 npm run preview
 ```
 
-静态产物生成在 `dist/`。开发服务器与检查/构建使用独立依赖缓存，可在本地预览运行时执行检查，避免首页动效依赖失效。
+也可执行 `npm run check` 串行运行上述检查与构建。静态产物输出至 `dist/`；`astro.config.mjs` 为开发服务器与检查/构建设置了独立的 Vite 缓存目录（`ansyn-dev` 与 `ansyn-check-build`），互不干扰。
 
 ## 站点结构
 
-- `/` 首页：原五词字符 Hero、连续地球与城市相册、KOSX 当前状态（NOW）、项目/文章/关于大字目录，以及个人联系页脚
-- `/work/` 项目与交付：统一网格中的七个独立与社区协作项目，展开 VOIDTYPE 后可在黑框内体验实时粒子
-- `/writing/` 公开内容：外部文章索引，文字索引与悬停图片/短视频预览，文章标题保留原文
-- `/about/` 关于：参考 Dennis About 的两行大标题、照片视差、三栏能力介绍、KOSX 协作与弧形联系页脚
-- `/404.html` 自定义 404 页面
+- `/` 首页（`src/pages/index.astro`）：字符阵列开场 Hero、连续交互地球与城市坐标记录（Chongqing / Jiangxi）、`Now at KOSX.ai`、首页索引目录与暗色联系页脚
+- `/work/` 项目与交付（`src/pages/work.astro`）：展示个人独立与 KOSX 社区协作项目，展开 `VOIDTYPE` 后可在黑框内体验实时粒子交互
+- `/hobby/` 兴趣陈列（`src/pages/hobby/index.astro`）：双语打字机导语（`HobbyHeroType.tsx` / `TextType.tsx`）与 **Anime**、**Movies**、**Games**、**Books** 四个 WebGL 弯曲传送带轮播（`FlexCarousel.tsx`），支持拖拽、点击居中放大、横向滚动与手机端竖向滚动穿透
+- `/about/` 关于页（`src/pages/about.astro`）：两行大标题、照片视差、三栏能力介绍、KOSX 经历与暗色联系页脚
+- `/wechat/` 与 `/qq/`（`src/pages/wechat.astro`、`src/pages/qq.astro`）：微信与 QQ 二维码联系页（`public/qr-wechat.png`、`public/qr-qq.png`），支持互相切换与页转场动画
+- `/404.html` 与 `/robots.txt`
 
-全站导航共用 `src/components/Header.astro` 和 `src/lib/site-navigation.ts`：顶部 Work / Writing / About / Contact，下滑后收成圆形菜单；社交入口位于展开菜单中。首页保留头像与 Ansyn 随滚动显隐，背景音乐暂时关闭。文章一律发布在外部平台（X、抖音等），站内只保留索引，不再维护站内 Markdown 文章。
+全站导航共用 `src/components/Header.astro` 与 `src/lib/site-navigation.ts`（`Work / Hobby / About / Contact` 与语言切换，滚动下滑后收起为右上角圆形菜单）；联系页脚共用 `src/components/AboutFooter.astro`（Wechat、QQ、Telegram、X `/ @rebornnight`、`Get in touch` 默认前往 `/wechat/`，底部展示 GitHub 入口与 `UTC+08:00` 本地时间）。站内跳转与刷新转场位于 `PageTransition.astro`、`src/lib/page-transition.ts` 与 `src/config/page-transitions.ts`，并尊重系统的减少动态效果偏好（`prefers-reduced-motion`）。
 
-## 新增外部文章
+## 日常内容与配置维护
 
-编辑 `src/data/external-writing.ts`，在 `externalWriting` 数组中新增一项。外部文章支持 X、抖音、小红书、B站和其他平台；有正式链接时卡片会在新标签页打开原平台。
+### 更新 Hobby 清单与封面图
 
-抖音文章的正式分享链接也填写在这个文件中：找到“高三提分不是靠鸡血”这一项，将空的 `externalUrl` 改成 `https://v.douyin.com/...`。无需修改组件，卡片会自动恢复可点击状态。
+Hobby 条目统一维护在 `src/data/hobby.ts`（包含 `animeItems`、`movieItems`、`gameItems`、`bookItems` 与 `hobbyCategories`），对应封面存放在 `public/images/hobby/` 的四个分类目录中，当前已统一压缩为 `.webp` 格式。
 
-## 修改项目与交付
+新增或替换条目时：
 
-精选项目统一维护在 `src/config/projects.ts`，首页 WORK 预览与 `/work/` 共用这份内容；每项包含标题、描述、角色、交付、下一步与状态标签。KOSX 协作项目也在同一配置中维护，首页 Now at KOSX.ai 链接到组织官网。进行中的项目不包装成已完成。
+1. 将封面放入 `public/images/hobby/<分类>/`（建议转为 `.webp` 以控制首屏加载体积）。
+2. 在 `src/data/hobby.ts` 对应数组中更新或追加 `{ src, alt, title }`。
+3. `/hobby/` 页面会自动读取首栏封面进行首屏预加载，无需手动修改页面模板。
 
-首页目录在 `src/components/HomeDirectory.astro`；地球、城市记录与 Now at 在 `HomeExperience.astro`，城市照片维护于 `src/config/globe-locations.ts`。全站共享 `AboutFooter.astro` 的联系页脚。About 内容在 `AboutExperience.astro`，双语翻译在 `src/data/translations.json`。
+### 修改项目与交付
 
-首页每个标签页首次直接进入时播放多语言开屏；刷新跳过，站内切换保留圆弧页名转场。实现位于 `PageTransition.astro` 与 `src/lib/page-transition.ts`，Hero 动效在揭幕时开始。减少动态模式跳过开屏。
+精选项目（5 项）与 KOSX 社区协作项目（4 项）统一维护在 `src/config/projects.ts`，首页目录预览与 `/work/` 共用该配置。
 
-地球地图文件 `public/data/countries.json` 和翻译表必须随源码提交。根目录 `/data/` 是内部资料，仍被忽略。
+### 修改地球坐标与城市照片
 
+地球展示位置维护在 `src/config/globe-locations.ts`（当前配置为重庆 `Chongqing` 与江西 `Jiangxi`），世界地图矢量数据位于 `public/data/countries.json`。
 
-## 修改个人信息与社交链接
+### 修改个人信息与社交链接
 
 编辑 `src/config/site.ts`：
 
-- 名称、介绍、SEO 关键词与品牌标语在 `siteConfig` 中。
-- X、GitHub、Telegram、邮箱、微信号在 `siteConfig.social` 中；为空的项目不会显示在页面上。
-- KOSX 的组织名称与链接在 `siteConfig.kosx` 中。
-- `PUBLIC_SITE_URL` 是唯一的正式站点地址入口，默认值为 `https://ansyn.me`。
+- 名称、简介与关键词在 `siteConfig` 中。
+- `siteConfig.social` 维护 `x`、`github`、`telegram`、`email`、`wechat`、`qq`（`email` 为空时页面不会显示入口）。
+- `PUBLIC_SITE_URL` 默认为 `https://rebornnight.github.io`，用于生成 canonical、Open Graph、X Card、结构化数据、`robots.txt` 与 sitemap 地址。
 
-绑定新域名后，在部署平台把 `PUBLIC_SITE_URL` 设置为完整正式地址（包含 `https://`），重新构建即可统一更新 canonical、OG、robots 和 sitemap 的基础地址。
+### 多语言与搜索元数据
 
-## 搜索展示信息
+界面双语对照文案维护在 `src/data/translations.json` 与 `src/lib/i18n.ts`；`BaseLayout.astro` 负责输出页面 `title`、`description`、Open Graph 及 JSON-LD 结构化数据。
 
-首页搜索标题与摘要维护在 `src/config/site.ts`；Work、Writing、About 的独立标题和摘要维护在对应页面的 `BaseLayout` 参数中。视觉大标题与正文独立保留。新增元数据文案的中文翻译同时加入 `src/data/translations.json`，现有切换按钮会同步浏览器标题、描述及社交预览信息；当前仍是同网址切换语言，没有独立中文收录路由。
+## 部署与上线
 
-`BaseLayout.astro` 在首页输出统一的 `WebSite` 名称，在各页关联同一个 `Person`，并区分普通页面、项目/文章目录和个人介绍页。`vercel.json` 仅把 `www.ansyn.me` 永久跳转到 `ansyn.me`，保留路径和查询参数。域名重定向需要在 Vercel 部署后验证，本地 Astro 不执行此规则。
+### GitHub Pages（当前主部署方式）
 
-## 发布与回退
+仓库内置 `.github/workflows/deploy.yml`：推送至 `main` 分支（或手动触发 workflow）后，会自动使用 Node.js 20 安装依赖、注入 `PUBLIC_SITE_URL=https://rebornnight.github.io` 执行 `npm run build`，并将 `./dist` 发布到 GitHub Pages。
 
-正式仓库是 `7-an/ansyn-lab`，Vercel 项目为 `ansyn-lab`，正式分支是 `main`。修改后运行 `npm run check`；经用户确认后提交并推送 `main`，等待 Vercel 成功，再实际检查 https://ansyn.me 的首页、地球、项目、文章、关于与页面转场。
-
-第二版最终版使用标签 `v2.0.0` 保存；此前正式版为 `e2f8f60`。需要回退时，可在 Vercel 将此前成功的生产部署重新提升为正式版本，或通过新的 Git revert 提交撤回第二版发布提交。不要强推或重写历史。
-
-部署环境的 `PUBLIC_SITE_URL` 应为 `https://ansyn.me`，用于 canonical、OG、robots 和 sitemap。构建输出为 `dist/`，不需要数据库或运行服务器。
-
-## 其他静态平台
-
-### Netlify
+### 其他静态平台（Vercel / Netlify / Cloudflare Pages）
 
 - Build command：`npm run build`
-- Publish directory：`dist`
-- Node.js：20.x
-- 环境变量：`PUBLIC_SITE_URL=https://你的域名`
-
-### Cloudflare Pages
-
-- Framework preset：Astro
-- Build command：`npm run build`
-- Build output directory：`dist`
-- Node.js：20.x
-- 环境变量：`PUBLIC_SITE_URL=https://你的域名`
-
-## 当前版本已完成
-
-- 响应式首页：五词字符 Hero、连续地球、三城照片入口、NOW、通栏目录与联系页脚
-- `/work/` 项目与交付页、`/writing/` 外部文章索引（平台与分类筛选）、`/about/` 关于页、自定义 404
-- 简洁主导航与 X 入口、右下角背景音乐开关（默认关闭、记住选择）
-- title、description、canonical、Open Graph、X Card、结构化数据、favicon、robots、sitemap
-- 键盘操作、可见焦点、跳转链接与减少动态效果偏好
-- Vercel / Netlify / Cloudflare Pages 静态部署配置说明
-
-## 可选增强
-
-- 深色模式（保持当前视觉原则）
-- 更多外部平台的文章筛选维度
-- 项目按时间更新的 changelog
-- 自动生成每篇文章的专属 OG 图
-- 有真实需求后再接入隐私友好的访问统计
+- Output directory：`dist`
+- Node.js：`20.x`
+- 环境变量：`PUBLIC_SITE_URL=https://你的正式域名`（若使用自定义域名跳转，可一并检查根目录 `vercel.json`）

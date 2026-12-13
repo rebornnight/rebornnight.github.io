@@ -31,7 +31,7 @@ if (navigation && menu) {
   const render = () => {
     scheduled = false;
     const isMobile = mobile.matches;
-    const threshold = isMobile ? 75 : 180;
+    const threshold = isMobile ? Math.max(240, Math.round(innerHeight * 0.34)) : 180;
     const condensed = scrollY > threshold;
     navigation.classList.toggle("is-condensed", condensed);
     navigation.classList.toggle("is-dark", !!footer && footerNear && footer.getBoundingClientRect().top < 65);

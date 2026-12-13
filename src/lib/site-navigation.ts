@@ -30,12 +30,19 @@ if (navigation && menu) {
   }
   const render = () => {
     scheduled = false;
-    const condensed = scrollY > (mobile.matches ? 120 : 180);
+    const isMobile = mobile.matches;
+    const threshold = isMobile ? 100 : 180;
+    const condensed = scrollY > threshold;
+    if (isMobile) {
+      navigation.style.setProperty("--nav-scroll-y", `${Math.min(Math.max(scrollY, 0), 90)}px`);
+    } else {
+      navigation.style.removeProperty("--nav-scroll-y");
+    }
     navigation.classList.toggle("is-condensed", condensed);
     navigation.classList.toggle("is-dark", !!footer && footerNear && footer.getBoundingClientRect().top < 65);
-    links.inert = condensed || mobile.matches;
+    links.inert = condensed || isMobile;
     toggle.inert = !condensed;
-    if (wordToggle) wordToggle.inert = condensed || !mobile.matches;
+    if (wordToggle) wordToggle.inert = condensed || !isMobile;
     identity.inert = condensed && !home;
   };
   function schedule() { if (!scheduled) { scheduled = true; requestAnimationFrame(render); } }
@@ -48,6 +55,7 @@ if (navigation && menu) {
   const openMenu = (trigger: HTMLButtonElement) => {
     if (menu.open) return;
     activeTrigger = trigger;
+    menu.dataset.origin = trigger === wordToggle ? "word" : "toggle";
     previousOverflow = document.body.style.overflow;
     previousGutter = document.documentElement.style.scrollbarGutter;
     // Retain the scrollbar's space while the modal locks background scrolling.
@@ -105,6 +113,7 @@ if (navigation && menu) {
   menu.addEventListener("close", () => {
     cancelAnimationFrame(openingFrame);
     menu.classList.remove("is-visible");
+    delete menu.dataset.origin;
     document.body.style.overflow = previousOverflow;
     document.documentElement.style.scrollbarGutter = previousGutter;
     triggers.forEach(button => button.setAttribute("aria-expanded", "false"));

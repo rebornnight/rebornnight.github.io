@@ -6,9 +6,24 @@ import { hobbyCategories } from "../../data/hobby";
 
 const PRESETS = ["liquid", "ribbon", "vortex", "arch"] as const;
 const DRIFT_SPEEDS = [-18, 18, -18, 18] as const;
+
+const firstItems = hobbyCategories[0]?.items ?? [];
+const preloadSrcs = firstItems.length
+  ? Array.from(
+      new Set(
+        [firstItems[0]?.src, firstItems[1]?.src, firstItems[firstItems.length - 1]?.src].filter(
+          (src): src is string => Boolean(src)
+        )
+      )
+    )
+  : [];
 ---
 
 <BaseLayout title="Hobby | rebornnight" description="Feeling bored? Why not try these anime, movies, games, and books.">
+  {preloadSrcs.map((src) => (
+    <link rel="preload" as="image" href={src} fetchpriority="high" />
+  ))}
+
   <div class="hobby-page">
     <header class="hobby-hero hobby-shell">
       <HobbyHeroType client:load />
@@ -21,20 +36,37 @@ const DRIFT_SPEEDS = [-18, 18, -18, 18] as const;
             <h2 id={`hobby-heading-${category.slug}`}>{category.title}</h2>
           </div>
           <div class="hobby-carousel-wrap">
-            <FlexCarousel
-              client:load
-              items={category.items}
-              preset={PRESETS[index % PRESETS.length]}
-              curl="twist"
-              intro="none"
-              driftSpeed={DRIFT_SPEEDS[index % DRIFT_SPEEDS.length]}
-              captureWheel={false}
-              cardHeight={0.62}
-              gap={16}
-              squeeze={0.2}
-              focusOnClick
-              captions
-            />
+            {index < 2 ? (
+              <FlexCarousel
+                client:load
+                items={category.items}
+                preset={PRESETS[index % PRESETS.length]}
+                curl="twist"
+                intro="none"
+                driftSpeed={DRIFT_SPEEDS[index % DRIFT_SPEEDS.length]}
+                captureWheel={false}
+                cardHeight={0.62}
+                gap={16}
+                squeeze={0.2}
+                focusOnClick
+                captions
+              />
+            ) : (
+              <FlexCarousel
+                client:visible={{ rootMargin: "320px" }}
+                items={category.items}
+                preset={PRESETS[index % PRESETS.length]}
+                curl="twist"
+                intro="none"
+                driftSpeed={DRIFT_SPEEDS[index % DRIFT_SPEEDS.length]}
+                captureWheel={false}
+                cardHeight={0.62}
+                gap={16}
+                squeeze={0.2}
+                focusOnClick
+                captions
+              />
+            )}
           </div>
         </section>
       ))}

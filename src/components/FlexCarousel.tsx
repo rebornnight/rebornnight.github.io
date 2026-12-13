@@ -87,6 +87,7 @@ interface CarouselSlot {
   ready: number;
   color: [number, number, number];
   image: [number, number];
+  startLoad: () => void;
   dispose: () => void;
 }
 
@@ -195,6 +196,7 @@ const BEND_PRESETS: Record<FlexCarouselPreset, BendConfig> = {
 };
 
 const FIT_ASPECT: Partial<Record<FlexCarouselFit, number>> = { portrait: 0.75, square: 1, landscape: 4 / 3 };
+const PLACEHOLDER_COLOR: [number, number, number] = [0.93, 0.93, 0.93];
 const TAPS = 12;
 const PIXEL_BUDGET = 4.5e6;
 const INTRO_DURATION: Partial<Record<FlexCarouselIntro, number>> = {
@@ -485,7 +487,7 @@ const FlexCarousel = ({
         uReady: { value: 0 },
         uShift: { value: 0 },
         uDpr: { value: 1 },
-        uPlaceholder: { value: [0.5, 0.5, 0.5] }
+        uPlaceholder: { value: PLACEHOLDER_COLOR }
       }
     });
     cardProgram.setBlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -530,6 +532,7 @@ const FlexCarousel = ({
     const anisotropy = renderer.getExtension('EXT_texture_filter_anisotropic') ? 8 : 0;
 
     let slots: CarouselSlot[] = [];
+    let deferTimer: ReturnType<typeof setTimeout> | undefined;
     let width = 1;
     let height = 1;
     let pos = 0;
@@ -581,75 +584,108 @@ const FlexCarousel = ({
     const focus = { index: -1, pending: -1, t: 0, v: 0, target: 0 };
     let instances: CardInstance[] = [];
 
-    const loadSlot = (item: FlexCarouselItem, index: number): CarouselSlot => {
+    const createSlot = (
+      item: FlexCarouselItem,
+      index: number,
+      highPriority: boolean,
+      onSettled?: () => void
+    ): CarouselSlot => {
       const texture = new Texture(gl, {
         generateMipmaps: true,
         minFilter: gl.LINEAR_MIPMAP_LINEAR,
         magFilter: gl.LINEAR,
         anisotropy
       });
+      let started = false;
+      const image = new Image();
       const slot: CarouselSlot = {
         item,
         index,
         texture,
-        aspect: 0.8,
+        aspect: 0.75,
         loaded: false,
         failed: false,
         ready: 0,
-        color: [0.5, 0.5, 0.5],
+        color: PLACEHOLDER_COLOR,
         image: [1, 1],
-        dispose: () => {}
-      };
-      const image = new Image();
-      image.crossOrigin = 'anonymous';
-      image.decoding = 'async';
-      image.onload = () => {
-        if (!alive || !slots.includes(slot)) return;
-        texture.image = image;
-        texture.update();
-        slot.image = [image.naturalWidth || 1, image.naturalHeight || 1];
-        slot.aspect = slot.image[0] / slot.image[1];
-        try {
-          const probe = document.createElement('canvas');
-          probe.width = 8;
-          probe.height = 8;
-          const ctx = probe.getContext('2d', { willReadFrequently: true });
-          if (ctx) {
-            ctx.drawImage(image, 0, 0, 8, 8);
-            const data = ctx.getImageData(0, 0, 8, 8).data;
-            const avg: [number, number, number] = [0, 0, 0];
-            for (let i = 0; i < data.length; i += 4) {
-              avg[0] += data[i];
-              avg[1] += data[i + 1];
-              avg[2] += data[i + 2];
-            }
-            slot.color = [avg[0] / 64 / 255, avg[1] / 64 / 255, avg[2] / 64 / 255];
-          }
-        } catch {
-          slot.color = [0.5, 0.5, 0.5];
+        startLoad: () => {
+          if (started || !alive) return;
+          started = true;
+          image.crossOrigin = 'anonymous';
+          image.decoding = 'async';
+          image.setAttribute('fetchpriority', highPriority ? 'high' : 'low');
+          image.onload = () => {
+            if (!alive || !slots.includes(slot)) return;
+            texture.image = image;
+            texture.update();
+            slot.image = [image.naturalWidth || 1, image.naturalHeight || 1];
+            slot.aspect = slot.image[0] / slot.image[1];
+            slot.loaded = true;
+            dirty = true;
+            start();
+            onSettled?.();
+          };
+          image.onerror = () => {
+            if (!alive) return;
+            slot.failed = true;
+            dirty = true;
+            start();
+            onSettled?.();
+          };
+          image.src = item.src;
+        },
+        dispose: () => {
+          image.onload = null;
+          image.onerror = null;
+          gl.deleteTexture(texture.texture);
         }
-        slot.loaded = true;
-        dirty = true;
-        start();
-      };
-      image.onerror = () => {
-        if (!alive) return;
-        slot.failed = true;
-        dirty = true;
-        start();
-      };
-      image.src = item.src;
-      slot.dispose = () => {
-        image.onload = null;
-        image.onerror = null;
-        gl.deleteTexture(texture.texture);
       };
       return slot;
     };
 
     const setItems = (next: FlexCarouselItem[]) => {
+      if (deferTimer !== undefined) {
+        clearTimeout(deferTimer);
+        deferTimer = undefined;
+      }
       slots.forEach(slot => slot.dispose());
-      slots = next.map(loadSlot);
+      const n = next.length;
+      const priorityRadius = (container.clientWidth || window.innerWidth) < 640 ? 1 : 2;
+      let priorityRemaining = 0;
+      let deferredTriggered = false;
+
+      const triggerDeferred = () => {
+        if (deferredTriggered || !alive) return;
+        deferredTriggered = true;
+        if (deferTimer !== undefined) {
+          clearTimeout(deferTimer);
+          deferTimer = undefined;
+        }
+        for (const slot of slots) slot.startLoad();
+      };
+
+      const onPrioritySettled = () => {
+        priorityRemaining -= 1;
+        if (priorityRemaining <= 0) triggerDeferred();
+      };
+
+      slots = next.map((item, index) => {
+        const dist = Math.min(index, n - index);
+        const isPriority = dist <= priorityRadius;
+        if (isPriority) priorityRemaining += 1;
+        return createSlot(item, index, dist <= 1, isPriority ? onPrioritySettled : undefined);
+      });
+
+      slots.forEach((slot, index) => {
+        const dist = Math.min(index, n - index);
+        if (dist <= priorityRadius) slot.startLoad();
+      });
+      if (priorityRemaining === 0) {
+        triggerDeferred();
+      } else {
+        deferTimer = setTimeout(triggerDeferred, 800);
+      }
+
       activeIndex = -1;
       layout = null;
       resnap = true;
@@ -1066,7 +1102,7 @@ const FlexCarousel = ({
       for (let i = 0; i < n; i++) {
         const slot = slots[i];
         if (slot.loaded && slot.ready < 1) {
-          slot.ready = Math.min(1, slot.ready + dt / 0.45);
+          slot.ready = Math.min(1, slot.ready + dt / 0.25);
           animating = true;
         }
       }
@@ -1437,6 +1473,7 @@ const FlexCarousel = ({
       alive = false;
       visible = false;
       engineRef.current = null;
+      if (deferTimer !== undefined) clearTimeout(deferTimer);
       cancelAnimationFrame(raf);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();

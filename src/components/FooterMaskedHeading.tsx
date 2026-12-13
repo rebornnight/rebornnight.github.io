@@ -5,9 +5,11 @@ import MaskedHeading from './MaskedHeading';
 
 type SiteLanguage = 'en' | 'zh-CN';
 
-const HEADING_COPY: Record<SiteLanguage, string> = {
-  en: 'Let’s make something real.',
-  'zh-CN': '一起做点 真实的东西。'
+// Original two-line layout, kept as two explicit lines so the masked
+// heading can never collapse into one overflowing line.
+const HEADING_LINES: Record<SiteLanguage, [string, string]> = {
+  en: ['Let’s make', 'something real.'],
+  'zh-CN': ['一起做点', '真实的东西。']
 };
 
 const readLanguage = (): SiteLanguage => {
@@ -20,21 +22,18 @@ const readLanguage = (): SiteLanguage => {
   }
 };
 
-// Match the original heading size: clamp(40px, min(6.125vw, 12svh), 122px),
-// and 10vw on small screens. MaskedHeading sizes type as a fraction of its
-// container width, so convert the target size into that fraction.
-const targetTextScale = (containerWidth: number): number => {
-  if (!containerWidth) return 0.09;
+// Original heading size: clamp(40px, min(6.125vw, 12svh), 122px),
+// and 10vw on small screens.
+const targetFontSize = (): number => {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const fontSize = vw <= 600 ? vw * 0.1 : Math.min(122, Math.max(40, Math.min(vw * 0.06125, vh * 0.12)));
-  return fontSize / containerWidth;
+  return vw <= 600 ? vw * 0.1 : Math.min(122, Math.max(40, Math.min(vw * 0.06125, vh * 0.12)));
 };
 
 const FooterMaskedHeading = () => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [lang, setLang] = useState<SiteLanguage>('en');
-  const [textScale, setTextScale] = useState(0.09);
+  const [metrics, setMetrics] = useState({ fontSize: 48, hostWidth: 800, gap: 25 });
 
   useEffect(() => {
     setLang(readLanguage());
@@ -54,31 +53,60 @@ const FooterMaskedHeading = () => {
     const host = hostRef.current;
     if (!host) return undefined;
 
-    const syncScale = () => setTextScale(targetTextScale(host.clientWidth));
-    syncScale();
-    const observer = new ResizeObserver(syncScale);
+    const sync = () => {
+      setMetrics({
+        fontSize: targetFontSize(),
+        hostWidth: host.clientWidth || 800,
+        gap: window.innerWidth <= 600 ? 12 : 25
+      });
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
     observer.observe(host);
-    window.addEventListener('resize', syncScale);
+    window.addEventListener('resize', sync);
     return () => {
       observer.disconnect();
-      window.removeEventListener('resize', syncScale);
+      window.removeEventListener('resize', sync);
     };
   }, []);
 
+  const { fontSize, hostWidth, gap } = metrics;
+  const avatarSize = Math.round(fontSize * 0.95);
+  const firstLineWidth = Math.max(120, hostWidth - avatarSize - gap);
+  const [firstLine, secondLine] = HEADING_LINES[lang];
+
+  const sharedProps = {
+    tag: 'h2',
+    mediaType: 'video' as const,
+    src: 'https://www.reactbits.dev/assets/video/masked-heading.mp4',
+    align: 'left' as const,
+    weight: 600,
+    tracking: -0.02,
+    lineHeight: 1.06
+  };
+
   return (
     <div ref={hostRef} className="footer-masked-heading" data-preserve-language>
-      <img src="/rebornnight-avatar.png" alt="" width="80" height="80" />
+      <div className="footer-masked-heading__line" style={{ gap }}>
+        <img
+          src="/rebornnight-avatar.png"
+          alt=""
+          width={avatarSize}
+          height={avatarSize}
+          style={{ width: avatarSize, height: avatarSize }}
+        />
+        <MaskedHeading
+          key={`${lang}-first`}
+          text={firstLine}
+          textScale={fontSize / firstLineWidth}
+          {...sharedProps}
+        />
+      </div>
       <MaskedHeading
-        key={lang}
-        text={HEADING_COPY[lang]}
-        tag="h2"
-        mediaType="video"
-        src="https://www.reactbits.dev/assets/video/masked-heading.mp4"
-        align="left"
-        weight={400}
-        tracking={-0.035}
-        lineHeight={1.06}
-        textScale={textScale}
+        key={`${lang}-second`}
+        text={secondLine}
+        textScale={fontSize / hostWidth}
+        {...sharedProps}
       />
     </div>
   );

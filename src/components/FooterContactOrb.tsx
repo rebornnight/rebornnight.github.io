@@ -54,9 +54,9 @@ const FooterContactOrb = () => {
     return () => observer.disconnect();
   }, []);
 
-  const ringSize = Math.max(96, diameter - 12);
-  const fontSize = Math.max(14, Math.round(ringSize * (lang === 'zh-CN' ? 0.125 : 0.145)));
-  const iconSize = Math.max(24, Math.round(ringSize * 0.24));
+  const ringSize = Math.max(96, diameter - 4);
+  const fontSize = Math.max(16, Math.round(ringSize * (lang === 'zh-CN' ? 0.165 : 0.185)));
+  const iconSize = Math.max(28, Math.round(ringSize * 0.3));
 
   return (
     <span ref={hostRef} className="footer-contact-orb" data-preserve-language>
@@ -67,7 +67,7 @@ const FooterContactOrb = () => {
         spinDuration={18}
         size={ringSize}
         fontSize={fontSize}
-        fontWeight={900}
+        fontWeight={800}
         color="#fdfdfd"
         ring={false}
         hoverTilt={18}

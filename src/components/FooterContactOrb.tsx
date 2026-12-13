@@ -7,7 +7,7 @@ import CircularText from './CircularText';
 type SiteLanguage = 'en' | 'zh-CN';
 
 const RING_COPY: Record<SiteLanguage, string> = {
-  en: 'GET*IN*TOUCH*GET*IN*TOUCH*',
+  en: 'GET*IN*TOUCH*',
   'zh-CN': '与我联系*一起做点酷东西*'
 };
 
@@ -58,7 +58,7 @@ const FooterContactOrb = () => {
   }, []);
 
   const ringSize = Math.max(96, diameter - 4);
-  const fontSize = Math.max(16, Math.round(ringSize * 0.165));
+  const fontSize = Math.max(16, Math.round(ringSize * (lang === 'zh-CN' ? 0.165 : 0.225)));
   const iconSize = Math.max(28, Math.round(ringSize * 0.3));
 
   // The orb sits inside a link: a drag-to-spin must not turn into a click

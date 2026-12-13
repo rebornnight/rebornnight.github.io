@@ -21,7 +21,8 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
     {nav.map(item => <a href={item.href} aria-current={active(item.href) ? "page" : undefined}>{item.label}</a>)}
     <button class="language-switch" data-language-toggle type="button" hidden aria-label="Switch to Chinese">中文</button>
   </nav>
-  <button class="site-menu-toggle" aria-label="Open navigation menu" aria-haspopup="dialog" aria-controls="site-menu" aria-expanded="false"><span></span><span></span></button>
+  <button class="site-menu-word" type="button" aria-label="Open navigation menu" aria-haspopup="dialog" aria-controls="site-menu" aria-expanded="false"><span class="site-menu-word-dot" aria-hidden="true"></span><span>Menu</span></button>
+  <button class="site-menu-toggle" type="button" aria-label="Open navigation menu" aria-haspopup="dialog" aria-controls="site-menu" aria-expanded="false"><span></span><span></span></button>
 </header>
 <dialog id="site-menu" class="site-menu" aria-label="Site navigation" data-lenis-prevent>
   <div class="site-menu-scrim" data-menu-dismiss aria-hidden="true"></div>
@@ -53,10 +54,14 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
   .site-nav-links a:hover, .site-nav-links a[aria-current] { color: #0f0f0f; }
   .site-nav-links a::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; transform: translateX(-50%) scale(0); transition: transform .25s; }
   .site-nav-links a:hover::after, .site-nav-links a[aria-current]::after { transform: translateX(-50%) scale(1); }
+  .site-menu-word { display: none; align-items: center; gap: 8px; padding: 10px 4px; border: 0; background: none; color: inherit; font: 500 15px/1 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; cursor: pointer; pointer-events: auto; transition: opacity .25s, transform .3s cubic-bezier(.22,1,.36,1); }
+  .site-menu-word:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+  .site-menu-word-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: none; }
   .site-menu-toggle { position: absolute; top: 12px; right: 3%; width: 52px; height: 52px; display: grid; align-content: center; justify-items: center; gap: 6px; border-radius: 50%; border: 1px solid #ffffff26; background: #0f0f0f; color: #fdfdfd; cursor: pointer; pointer-events: none; visibility: hidden; opacity: 0; scale: .8; transition: opacity .25s, scale .35s cubic-bezier(.22,1,.36,1), background .25s; }
   .site-menu-toggle span { width: 18px; height: 1px; background: currentColor; }
   .site-menu-toggle:hover { background: var(--accent); }
   .site-navigation.is-condensed .site-nav-links { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-6px); }
+  .site-navigation.is-condensed .site-menu-word { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-6px); }
   .site-navigation.is-condensed:not(.is-home) .site-identity { opacity: 0; visibility: hidden; pointer-events: none; }
   .site-navigation.is-condensed .site-menu-toggle { opacity: 1; visibility: visible; pointer-events: auto; scale: 1; }
   .site-navigation.is-dark { color: #fdfdfd; }
@@ -94,7 +99,8 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
     .site-identity { font-size: 18px; gap: 6px; }
     .site-identity img { width: 30px; height: 30px; }
     .site-nav-links { display: none; }
-    .site-menu-toggle { top: 7px; right: 5%; width: 42px; height: 42px; opacity: 1; visibility: visible; pointer-events: auto; scale: 1; }
+    .site-menu-word { display: inline-flex; }
+    .site-menu-toggle { top: 7px; right: 5%; width: 42px; height: 42px; }
     .site-menu { --menu-curve-width: 20vw; }
     .site-menu-panel { width: 100%; }
     .site-menu-inner { padding: 100px 32px 34px; }

@@ -2,6 +2,8 @@ const navigation = document.querySelector<HTMLElement>("[data-site-navigation]")
 const menu = document.querySelector<HTMLDialogElement>("#site-menu");
 if (navigation && menu) {
   const toggle = navigation.querySelector<HTMLButtonElement>(".site-menu-toggle")!;
+  const wordToggle = navigation.querySelector<HTMLButtonElement>(".site-menu-word");
+  const triggers = [toggle, wordToggle].filter((el): el is HTMLButtonElement => Boolean(el));
   const links = navigation.querySelector<HTMLElement>(".site-nav-links")!;
   const identity = navigation.querySelector<HTMLElement>(".site-identity")!;
   const closeButton = menu.querySelector<HTMLButtonElement>(".site-menu-close")!;
@@ -16,6 +18,7 @@ if (navigation && menu) {
   let closing = false;
   let openingFrame = 0;
   let destination: HTMLElement | null = null;
+  let activeTrigger: HTMLButtonElement = toggle;
   // The footer can only reach the header (top < 65) once it is on screen, so
   // read its position only while it is near the viewport.
   let footerNear = true;
@@ -27,21 +30,24 @@ if (navigation && menu) {
   }
   const render = () => {
     scheduled = false;
-    const condensed = scrollY > 180;
+    const condensed = scrollY > (mobile.matches ? 120 : 180);
     navigation.classList.toggle("is-condensed", condensed);
     navigation.classList.toggle("is-dark", !!footer && footerNear && footer.getBoundingClientRect().top < 65);
     links.inert = condensed || mobile.matches;
-    toggle.inert = !condensed && !mobile.matches;
+    toggle.inert = !condensed;
+    if (wordToggle) wordToggle.inert = condensed || !mobile.matches;
     identity.inert = condensed && !home;
   };
   function schedule() { if (!scheduled) { scheduled = true; requestAnimationFrame(render); } }
   addEventListener("scroll", schedule, { passive: true });
   addEventListener("resize", schedule);
   addEventListener("pageshow", schedule);
+  mobile.addEventListener("change", schedule);
   render();
 
-  toggle.addEventListener("click", () => {
+  const openMenu = (trigger: HTMLButtonElement) => {
     if (menu.open) return;
+    activeTrigger = trigger;
     previousOverflow = document.body.style.overflow;
     previousGutter = document.documentElement.style.scrollbarGutter;
     // Retain the scrollbar's space while the modal locks background scrolling.
@@ -50,11 +56,15 @@ if (navigation && menu) {
     // Autofocus must target a stationary onscreen control, not the translated panel.
     closeButton.autofocus = true;
     menu.showModal();
-    toggle.setAttribute("aria-expanded", "true");
+    triggers.forEach(button => button.setAttribute("aria-expanded", "true"));
     closeButton.focus({ preventScroll: true });
     // Resolve the closed geometry before transitioning to the visible state.
     panel.getBoundingClientRect();
     openingFrame = requestAnimationFrame(() => menu.classList.add("is-visible"));
+  };
+
+  triggers.forEach(button => {
+    button.addEventListener("click", () => openMenu(button));
   });
 
   const closeMenu = async (afterClose?: () => void) => {
@@ -97,11 +107,14 @@ if (navigation && menu) {
     menu.classList.remove("is-visible");
     document.body.style.overflow = previousOverflow;
     document.documentElement.style.scrollbarGutter = previousGutter;
-    toggle.setAttribute("aria-expanded", "false");
+    triggers.forEach(button => button.setAttribute("aria-expanded", "false"));
     if (destination) {
       destination.setAttribute("tabindex", "-1");
       destination.focus({ preventScroll: true });
       destination = null;
-    } else toggle.focus({ preventScroll: true });
+    } else {
+      const returnTarget = !activeTrigger.inert ? activeTrigger : (wordToggle && !wordToggle.inert ? wordToggle : toggle);
+      returnTarget.focus({ preventScroll: true });
+    }
   });
 }

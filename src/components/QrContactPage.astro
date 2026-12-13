@@ -5,21 +5,19 @@ interface Props {
   title: string;
   description: string;
   heading: string;
-  note: string;
   qrSrc: string;
   qrAlt: string;
   altHref: string;
   altLabel: string;
 }
 
-const { title, description, heading, note, qrSrc, qrAlt, altHref, altLabel } = Astro.props;
+const { title, description, heading, qrSrc, qrAlt, altHref, altLabel } = Astro.props;
 ---
 
 <BaseLayout title={title} description={description}>
   <section class="qr-page shell" aria-labelledby="qr-title">
     <div class="qr-card" data-reveal>
       <h1 id="qr-title">{heading}</h1>
-      <p class="qr-note">{note}</p>
       <figure class="qr-frame">
         <img src={qrSrc} alt={qrAlt} width="400" height="400" decoding="async" />
       </figure>
@@ -52,11 +50,6 @@ const { title, description, heading, note, qrSrc, qrAlt, altHref, altLabel } = A
     line-height: 1.1;
   }
 
-  .qr-note {
-    margin: 12px 0 0;
-    color: var(--muted);
-    font-size: .95rem;
-  }
 
   .qr-frame {
     margin: 28px auto 0;

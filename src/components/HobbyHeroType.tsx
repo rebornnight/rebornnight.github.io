@@ -53,6 +53,7 @@ const HobbyHeroType = () => {
         key={lang}
         as="span"
         text={COPY[lang]}
+        initialDelay={3000}
         typingSpeed={lang === 'zh-CN' ? 110 : 75}
         deletingSpeed={lang === 'zh-CN' ? 60 : 40}
         pauseDuration={1400}

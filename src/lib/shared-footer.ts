@@ -19,6 +19,12 @@ export function initSharedFooter() {
     }, { rootMargin: "300px 0px" }).observe(footer);
   }
   let arrowAngle = "";
+  // Mobile browsers show/hide their URL bar as scrolling stops, which changes
+  // innerHeight in one jump and made the curve snap. Keep a stable viewport
+  // height: only re-measure on width changes (rotation) or large jumps.
+  let stableHeight = innerHeight;
+  let stableWidth = innerWidth;
+  let shownProgress: number | null = null;
   const updateArrowAngle = () => {
     if (!arrow || !contact) return;
     // Measure the unrotated wrapper so aiming does not affect its own origin.
@@ -35,14 +41,27 @@ export function initSharedFooter() {
     frame = 0;
     if (!near) { if (settledFar) return; settledFar = true; }
     const bounds = footer.getBoundingClientRect();
-    const progress = Math.max(0, Math.min(1, (innerHeight - bounds.top) / Math.min(innerHeight, bounds.height)));
+    const target = Math.max(0, Math.min(1, (stableHeight - bounds.top) / Math.min(stableHeight, bounds.height)));
+    // Ease the shown progress toward the target so any remaining viewport
+    // jump (URL bar, overscroll settle) glides instead of snapping.
+    if (shownProgress === null || reduced()) shownProgress = target;
+    else shownProgress += (target - shownProgress) * 0.2;
+    if (Math.abs(target - shownProgress) < 0.0005) shownProgress = target;
+    else schedule();
+    const progress = shownProgress;
     footer.style.setProperty("--about-curve-scale", String(reduced() ? 0 : (1 - progress)));
     footer.style.setProperty("--about-footer-drift", `${reduced() ? 0 : (1 - progress) * -65}px`);
-    document.body.classList.toggle("about-dark-footer", bounds.top < innerHeight - 40);
+    document.body.classList.toggle("about-dark-footer", bounds.top < stableHeight - 40);
   };
   function schedule() { if (!frame) frame = requestAnimationFrame(render); }
   addEventListener("scroll", schedule, { passive: true });
-  addEventListener("resize", () => { settledFar = false; updateArrowAngle(); schedule(); });
+  addEventListener("resize", () => {
+    if (innerWidth !== stableWidth || Math.abs(innerHeight - stableHeight) > 160) {
+      stableWidth = innerWidth;
+      stableHeight = innerHeight;
+    }
+    settledFar = false; updateArrowAngle(); schedule();
+  });
   addEventListener("pageshow", () => { updateArrowAngle(); schedule(); });
   motion.addEventListener("change", schedule);
   if ("ResizeObserver" in window) {

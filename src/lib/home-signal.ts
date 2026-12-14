@@ -18,50 +18,28 @@ const isReduced = () => mediaPreference.matches || root.hasAttribute("data-reduc
     mask.width = width; mask.height = height;
     const ctx = mask.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
-
-    const maskLines = width < 960 ? ['REBORN', 'NIGHT'] : ['REBORNNIGHT'];
-    const LETTER_GAP = .045;
+    const letters = [...'rebornnight'];
+    const jitters = [-.02, .21, 0, .13, -.03];
+    const tilts = [-2, 1.5, -1.2, 1.8, -1.5];
     ctx.font = '800 100px Poppins, sans-serif';
-    const lineMetrics = maskLines.map((line) => {
-      const letters = [...line];
-      const widths = letters.map((letter) => ctx.measureText(letter).width);
-      const unit = widths.reduce((sum, w) => sum + w, 0) + LETTER_GAP * 100 * (letters.length - 1);
-      return { letters, widths, unit };
-    });
-    const maxUnit = Math.max(...lineMetrics.map((m) => m.unit));
-    const size = maskLines.length > 1
-      ? Math.min((width * .92) / maxUnit * 100, height * .21)
-      : Math.min((width * .94) / maxUnit * 100, height * .52);
-
-    const jitters = maskLines.length > 1
-      ? [-.02, .05, -.01, .04, -.02, .03]
-      : [-.02, .11, 0, .08, -.03];
-    const tilts = [-1.6, 1.3, -1.1, 1.5, -1.3, 1.1];
-    const linePitch = size * 1.12;
-    const baseCenterY = maskLines.length > 1 ? height * .45 : height * .5;
-    const firstLineY = baseCenterY - ((maskLines.length - 1) * linePitch) / 2;
-
+    const widths = letters.map(letter => ctx.measureText(letter).width);
+    const nominalWidth = widths.reduce((sum, w) => sum + w, 0) + 12;
+    const size = Math.min(width * .94 / nominalWidth * 100, height * 1.05);
     ctx.font = `800 ${size}px Poppins, sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#000';
-    lineMetrics.forEach((metric, lineIdx) => {
-      let x = (width - metric.unit * size / 100) / 2;
-      const lineY = firstLineY + lineIdx * linePitch;
-      metric.letters.forEach((letter, index) => {
-        const w = metric.widths[index] * size / 100;
-        const jitter = jitters[(index + lineIdx * 2) % jitters.length];
-        const tilt = tilts[(index + lineIdx * 2) % tilts.length];
-        ctx.save();
-        ctx.translate(x + w / 2, lineY + jitter * size);
-        ctx.rotate(tilt * Math.PI / 180);
-        ctx.fillText(letter, -w / 2, 0);
-        ctx.restore();
-        x += w + LETTER_GAP * size;
-      });
+    let x = (width - nominalWidth * size / 100) / 2;
+    letters.forEach((letter, index) => {
+      const w = widths[index] * size / 100;
+      ctx.save();
+      ctx.translate(x + w / 2, height / 2 + jitters[index % jitters.length] * size);
+      ctx.rotate(tilts[index % tilts.length] * Math.PI / 180);
+      ctx.fillText(letter, -w / 2, 0);
+      ctx.restore();
+      x += w + .03 * size;
     });
-
     const pixels = ctx.getImageData(0, 0, width, height).data;
-    const step = width < 760 ? 14 : 22;
+    const step = width < 760 ? 16 : 22;
     const points: [number, number][] = [];
     for (let y = 12; y < height - 12; y += step) for (let px = 12; px < width - 12; px += step) {
       if (pixels[(Math.floor(y) * width + Math.floor(px)) * 4 + 3] > 160 && ((px + y * 3) % 7 < 3)) points.push([px, y]);

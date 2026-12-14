@@ -239,7 +239,7 @@ import Header from "./Header.astro";
 .opening .word-beta{top:54%;left:7%;font-size:clamp(64px,9vw,144px)}
 .opening .word-world{top:48%;right:5%;font-size:clamp(64px,9vw,144px);color:var(--accent)}
 .opening .word-07{top:74%;left:49%;font-size:clamp(64px,9vw,144px)}
-.opening canvas.text-field{opacity:.78}
+.opening canvas.text-field{opacity:1}
 .opening .text-overprint { position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none; animation:overprint-in .8s ease 1.3s both; }
 @keyframes overprint-in { from { opacity:0; } to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .opening .text-overprint { display:none; } }
@@ -259,12 +259,12 @@ import Header from "./Header.astro";
   .world-now > span { font-size: 13px; letter-spacing: 0; color: #6b6b6b; }
   .world-now img { height: 19px; max-width: 116px; object-fit: contain; }
   @media(max-width:759px) {
-    .opening .word-ai { top:17%; left:6%; font-size:15vw; }
-    .opening .word-experiment { top:32%; left:29%; font-size:15vw; }
-    .opening .word-beta { top:49%; left:6%; font-size:15vw; }
-    .opening .word-world { top:61%; right:7%; font-size:15vw; }
-    .opening .word-07 { top:73%; left:14%; font-size:15vw; }
-    .opening::after { height:150px; }
+    .opening .word-ai { top:11%; left:6%; font-size:13.5vw; }
+    .opening .word-experiment { top:22%; left:31%; font-size:13.5vw; }
+    .opening .word-beta { top:61%; left:6%; font-size:13.5vw; }
+    .opening .word-world { top:70%; right:6%; font-size:13.5vw; }
+    .opening .word-07 { top:80%; left:16%; font-size:13.5vw; }
+    .opening::after { height:120px; }
     .world-now img { height:17px; }
   }
   @media(prefers-reduced-motion:reduce) { .hero-scanline { display:none; } }

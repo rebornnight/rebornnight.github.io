@@ -9,8 +9,7 @@ if (navigation && menu) {
   const closeButton = menu.querySelector<HTMLButtonElement>(".site-menu-close")!;
   const panel = menu.querySelector<HTMLElement>(".site-menu-panel")!;
   const home = navigation.classList.contains("is-home");
-  const journey = home ? document.querySelector<HTMLElement>("[data-journey]") : null;
-  const stage = home ? document.querySelector<HTMLElement>("[data-stage]") : null;
+  const opening = home ? document.querySelector<HTMLElement>("[data-opening]") : null;
   const mobile = matchMedia("(max-width: 600px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const footer = document.querySelector<HTMLElement>(".home-footer, .about-contact, .site-footer");
@@ -26,11 +25,6 @@ if (navigation && menu) {
   let toggleTarget = false;
   let toggleAnimating = false;
 
-  const smooth = (n: number) => {
-    const t = Math.min(1, Math.max(0, n));
-    return t * t * (3 - 2 * t);
-  };
-  const range = (n: number, a: number, b: number) => smooth((n - a) / (b - a));
   const isReducedMotion = () =>
     reduced.matches ||
     document.documentElement.hasAttribute("data-reduced") ||
@@ -96,35 +90,13 @@ if (navigation && menu) {
   const render = () => {
     scheduled = false;
     const isMobile = mobile.matches;
-    const noMotion = isReducedMotion();
-    let condensed = false;
-
-    if (home && journey && stage && !noMotion) {
-      const travel = journey.offsetHeight - stage.offsetHeight;
-      const stageHeight = stage.offsetHeight || innerHeight;
-      const progress = travel > 0 ? Math.min(1, Math.max(0, -journey.getBoundingClientRect().top / travel)) : 0;
-      // Match the first hero word ("Proof") exit curve so "• Menu" / top links glide in lockstep.
-      const leave = range(progress, 0.02, 0.30);
-      const offsetY = -leave * stageHeight * 0.3;
-      const alpha = String(1 - leave);
-      if (wordToggle) {
-        wordToggle.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
-        wordToggle.style.opacity = alpha;
-      }
-      links.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
-      links.style.opacity = alpha;
-      // Reveal the floating circular button right as the globe arc starts rising into view.
-      condensed = progress >= 0.52;
-    } else {
-      if (wordToggle) {
-        wordToggle.style.transform = "";
-        wordToggle.style.opacity = "";
-      }
-      links.style.transform = "";
-      links.style.opacity = "";
-      const threshold = isMobile ? Math.max(240, Math.round(innerHeight * 0.34)) : 180;
-      condensed = scrollY > threshold;
-    }
+    // On the homepage, reveal the floating button right as the globe arc enters view.
+    const threshold = home && opening
+      ? Math.round((opening.offsetHeight || innerHeight) * 0.32)
+      : isMobile
+        ? Math.max(240, Math.round(innerHeight * 0.34))
+        : 180;
+    const condensed = scrollY > threshold;
 
     navigation.classList.toggle("is-condensed", condensed);
     navigation.classList.toggle("is-dark", !!footer && footerNear && footer.getBoundingClientRect().top < 65);

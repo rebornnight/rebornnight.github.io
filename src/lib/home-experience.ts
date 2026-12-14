@@ -4,14 +4,12 @@ import { projectGlobe, unprojectGlobe, INITIAL_TILT, createGlobeProjection, prep
 import { geoPath } from "d3-geo";
 import type { Polygon, MultiPolygon, MultiLineString } from "geojson";
 type GeoFeature = { geometry: Polygon | MultiPolygon };
-const journey = document.querySelector<HTMLElement>("[data-journey]")!;
 const stage = document.querySelector<HTMLElement>("[data-stage]")!;
 const opening = document.querySelector<HTMLElement>("[data-opening]")!;
+const worldStage = document.querySelector<HTMLElement>("[data-world-stage]")!;
 const field = document.querySelector<HTMLCanvasElement>("[data-field]")!;
 const earth = document.querySelector<HTMLCanvasElement>("[data-earth]")!;
 const globeInput = document.querySelector<HTMLElement>("[data-globe-input]")!;
-const copy = document.querySelector<HTMLElement>("[data-world-copy]")!;
-const words = [...document.querySelectorAll<HTMLElement>(".hero-word")];
 const identityName = document.querySelector<HTMLElement>("[data-identity-name]")!;
 const heroField = createOriginalHeroField(opening, field, identityName);
 const latitudeOutput = document.querySelector<HTMLElement>("[data-hover-lat]")!;
@@ -24,12 +22,7 @@ const globe = earth.getContext("2d");
 const clamp = (n: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t); };
 const range = (n: number, a: number, b: number) => smooth((n - a) / (b - a));
-// Ease-in with unit exit slope (f'(0) = 0, f'(1) = 1) so the globe accelerates
-// smoothly into view and arrives at progress = 1 with matching scroll velocity
-// instead of braking to a halt right before the sticky stage unpins.
-const riseEase = (n: number) => { const t = clamp(n); return t * t * (2 - t); };
-let canvasTop = 0;
-let width = 0, height = 0, ratio = 1, progress = 0, fieldExit = 0;
+let width = 0, height = 0, ratio = 1;
 let longitude = -105, tilt = INITIAL_TILT, paused = false;
 let drag = false, pointerX = 0, pointerY = 0, dragDistance = 0;
 let velocityLon = 0, velocityTilt = 0, pointerTime = 0, autoDirection = 1;
@@ -76,9 +69,8 @@ const gridBatches: { geometry: MultiLineString; alpha: number }[] = [];
   });
 }
 
-// Offscreen sprite rasterized at the exact settled radius so both the
-// scroll-driven rise and resting auto-rotation blit in 1 GPU drawImage call
-// with zero d3-geo projection cost during scroll.
+// Offscreen sprite rasterized at the settled globe radius so idle auto-rotation
+// blits in a single GPU drawImage call and scrolling triggers zero globe redraws.
 const globeSprite = document.createElement("canvas");
 const globeSpriteCtx = globeSprite.getContext("2d");
 const spritePath = geoPath(mapProjection, globeSpriteCtx);
@@ -89,8 +81,7 @@ let lastSpriteKey = "";
 
 function settledGlobeRadius(w: number, h: number) {
   const mobile = w < 600, compact = w < 1100;
-  const endR = Math.min(w * (mobile ? .44 : compact ? .265 : .26), h * (mobile ? .245 : compact ? .32 : .365));
-  return w < 600 && motion.matches ? endR * .84 : endR;
+  return Math.min(w * (mobile ? .44 : compact ? .265 : .26), h * (mobile ? .245 : compact ? .32 : .365));
 }
 
 function renderGlobeSprite(targetR: number) {
@@ -151,94 +142,86 @@ function renderGlobeSprite(targetR: number) {
   return true;
 }
 
-let raf = 0, previous = 0, dirty = true, visible = true;
-let sceneDirty = true;
-let globeCleared = false;
+let raf = 0, previous = 0, dirty = true;
+let openingVisible = true;
+let worldVisible = true;
 let lastGlobeKey = "";
 let lastScrollAt = -Infinity;
-let cachedEarthRect: DOMRect | null = null;
+let lastIdentityOpacity = "";
 let lastGeometry = "";
-const copyControls = [...copy.querySelectorAll<HTMLElement>("a,button")];
-let lastCopyPointer = "";
 const pinShown = pins.map(() => null as boolean | null);
 const pinCoords = pins.map(() => ({ x: NaN, y: NaN }));
 
-
-function resize() {
-  const nextWidth = stage.clientWidth;
-  const nextTop = earth.offsetTop;
-  const nextHeight = motion.matches ? earth.clientHeight : stage.clientHeight;
-  const nextRatio = Math.min(devicePixelRatio || 1, compactRendering.matches ? 1.25 : 2);
-  const geometry = `${nextWidth}:${nextHeight}:${nextTop}:${nextRatio}:${motion.matches}`;
-  // Mobile browser chrome can fire resize without changing the stable stage.
-  // Avoid reallocating every canvas and rebuilding the glyph mask in that case.
-  if (geometry === lastGeometry) { sceneDirty = true; dirty = true; start(); return; }
-  lastGeometry = geometry;
-  width = nextWidth; canvasTop = nextTop; height = nextHeight; ratio = nextRatio;
-  sceneDirty = true;
-  cachedEarthRect = null;
-  globeCleared = false;
-  lastGlobeKey = "";
-  lastSpriteKey = "";
-  for (const canvas of [earth]) {
-    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
-    canvas.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
-  }
-  renderGlobeSprite(settledGlobeRadius(width, height));
-  heroField.resize(); document.documentElement.classList.add("has-field"); dirty = true; start();
+function globeGeometry() {
+  const mobile = width < 600;
+  const r = settledGlobeRadius(width, height);
+  const centerY = mobile ? .475 : width < 1100 ? .47 : .485;
+  return { r, x: width / 2, y: height * centerY };
 }
 
-function globeGeometry() {
-  const enter = motion.matches ? 1 : riseEase((progress - .22) / .78);
-  const mobile = width < 600;
-  const settledR = settledGlobeRadius(width, height);
-  const centerY = mobile ? (motion.matches ? .49 : .475) : width < 1100 ? .47 : .485;
-  const radius = settledR + (Math.min(width * .85, height * .94) - settledR) * (1 - enter);
-  return {r:radius, settledR, x:width / 2, y:height * centerY + (1 - enter) * height * 1.05, enter};
+function positionGlobeInput() {
+  const bounds = globeGeometry();
+  globeInput.style.left = `${bounds.x - bounds.r}px`;
+  globeInput.style.top = `${bounds.y - bounds.r}px`;
+  globeInput.style.width = `${bounds.r * 2}px`;
+  globeInput.style.height = `${bounds.r * 2}px`;
+  globeInput.style.pointerEvents = "auto";
+  globeInput.tabIndex = 0;
+}
+
+function syncIdentityFade() {
+  const openingHeight = opening.offsetHeight || innerHeight || 1;
+  const nextOpacity = motion.matches
+    ? "1"
+    : range(scrollY / openingHeight, 0.28, 0.65).toFixed(3);
+  if (nextOpacity !== lastIdentityOpacity) {
+    lastIdentityOpacity = nextOpacity;
+    identityName.style.opacity = nextOpacity;
+  }
+}
+
+function resize() {
+  const nextWidth = worldStage.clientWidth;
+  const nextHeight = worldStage.clientHeight;
+  const nextRatio = Math.min(devicePixelRatio || 1, compactRendering.matches ? 1.25 : 2);
+  const geometry = `${nextWidth}:${nextHeight}:${nextRatio}:${motion.matches}`;
+  if (geometry === lastGeometry) { dirty = true; start(); return; }
+  lastGeometry = geometry;
+  width = nextWidth; height = nextHeight; ratio = nextRatio;
+  lastGlobeKey = "";
+  lastSpriteKey = "";
+  earth.width = Math.round(width * ratio);
+  earth.height = Math.round(height * ratio);
+  earth.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
+  positionGlobeInput();
+  renderGlobeSprite(settledGlobeRadius(width, height));
+  heroField.resize();
+  document.documentElement.classList.add("has-field");
+  syncIdentityFade();
+  dirty = true;
+  start();
 }
 
 function drawGlobe() {
-  if (!globe) return;
-  const {r, settledR, x: cx, y: cy, enter} = globeGeometry();
-  if (enter === 0) {
-    if (!globeCleared) {
-      globe.clearRect(0, 0, width, height);
-      globeCleared = true;
-      lastGlobeKey = "";
-      for (let i = 0; i < pins.length; i += 1) {
-        if (pinShown[i] !== false) {
-          pinShown[i] = false;
-          pins[i].style.visibility = "hidden";
-          pins[i].style.pointerEvents = "none";
-          pins[i].tabIndex = -1;
-        }
-      }
-    }
-    return;
-  }
+  if (!globe || width < 2 || height < 2) return;
+  const { r, x: cx, y: cy } = globeGeometry();
   const activeInteraction = drag || focusTarget !== null || Math.abs(velocityLon) > 0.01;
   const lonKey = activeInteraction ? longitude.toFixed(2) : (Math.round(longitude * 3) / 3).toFixed(2);
-  const globeKey = `${lonKey}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${enter.toFixed(3)}:${land ? 1 : 0}`;
+  const globeKey = `${lonKey}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${land ? 1 : 0}`;
   if (globeKey === lastGlobeKey) return;
   lastGlobeKey = globeKey;
-  globeCleared = false;
   globe.clearRect(0, 0, width, height);
   const project = (lat: number, lon: number) => {
     const p = projectGlobe(lat, lon, longitude, tilt);
-    return {x:cx + p.x * r, y:cy - p.y * r, z:p.z};
+    return { x: cx + p.x * r, y: cy - p.y * r, z: p.z };
   };
-  const enterAlpha = range(enter, 0, .22);
 
-  if (!activeInteraction && renderGlobeSprite(settledR)) {
+  if (!activeInteraction && renderGlobeSprite(r)) {
     const scale = r / spriteR;
     const drawSize = spriteDim * scale;
-    globe.save();
-    globe.globalAlpha = enterAlpha;
     globe.drawImage(globeSprite, cx - drawSize * .5, cy - drawSize * .5, drawSize, drawSize);
-    globe.restore();
   } else {
     globe.save();
-    globe.globalAlpha = enterAlpha;
     globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.fillStyle = "#fdfdfd"; globe.fill();
     globe.clip();
     mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(r).translate([cx, cy]);
@@ -249,60 +232,53 @@ function drawGlobe() {
     globe.lineWidth = 1; globe.strokeStyle = "#909090";
     for (let i = 0; i < gridBatches.length; i += 1) {
       const batch = gridBatches[i];
-      globe.globalAlpha = enterAlpha * batch.alpha;
+      globe.globalAlpha = batch.alpha;
       globe.beginPath(); mapPath(batch.geometry); globe.stroke();
     }
     globe.restore();
-    // Outline is painted last so neither land nor clipping can soften its inner half.
     globe.save();
-    globe.globalAlpha = enterAlpha;
     globe.strokeStyle = "#909090"; globe.lineWidth = 1;
     globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.stroke();
     globe.restore();
   }
 
   // Two short registration corners frame the globe, without intercepting pointers.
-  const cornerAlpha = range(enter, .82, 1);
-  if (cornerAlpha > 0) {
-    globe.save();
-    globe.globalAlpha = cornerAlpha;
-    globe.strokeStyle = "#909090";
-    globe.lineWidth = 1;
-    const edge = r * 1.04, corner = width < 600 ? 7 : 9;
-    globe.beginPath();
-    globe.moveTo(cx + edge - corner, cy - edge);
-    globe.lineTo(cx + edge, cy - edge);
-    globe.lineTo(cx + edge, cy - edge + corner);
-    globe.moveTo(cx - edge, cy + edge - corner);
-    globe.lineTo(cx - edge, cy + edge);
-    globe.lineTo(cx - edge + corner, cy + edge);
-    globe.stroke();
-    globe.restore();
-  }
+  globe.save();
+  globe.strokeStyle = "#909090";
+  globe.lineWidth = 1;
+  const edge = r * 1.04, corner = width < 600 ? 7 : 9;
+  globe.beginPath();
+  globe.moveTo(cx + edge - corner, cy - edge);
+  globe.lineTo(cx + edge, cy - edge);
+  globe.lineTo(cx + edge, cy - edge + corner);
+  globe.moveTo(cx - edge, cy + edge - corner);
+  globe.lineTo(cx - edge, cy + edge);
+  globe.lineTo(cx - edge + corner, cy + edge);
+  globe.stroke();
+  globe.restore();
 
   pinPositions = globeLocations.map((place, i) => {
     const p = project(place.lat, place.lon);
-    const target = p;
-    const shown = enter > .94 && p.z >= 0;
-    if (shown && (Number.isNaN(pinCoords[i].x) || Math.abs(pinCoords[i].x - target.x) >= .1 || Math.abs(pinCoords[i].y - target.y) >= .1)) {
-      pinCoords[i].x = target.x;
-      pinCoords[i].y = target.y;
-      pins[i].style.left = `${target.x.toFixed(1)}px`;
-      pins[i].style.top = `${target.y.toFixed(1)}px`;
+    const shown = p.z >= 0;
+    if (shown && (Number.isNaN(pinCoords[i].x) || Math.abs(pinCoords[i].x - p.x) >= .1 || Math.abs(pinCoords[i].y - p.y) >= .1)) {
+      pinCoords[i].x = p.x;
+      pinCoords[i].y = p.y;
+      pins[i].style.left = `${p.x.toFixed(1)}px`;
+      pins[i].style.top = `${p.y.toFixed(1)}px`;
     }
     if (pinShown[i] !== shown) {
       pinShown[i] = shown;
-      pins[i].style.visibility=shown ? "visible" : "hidden";
-      pins[i].style.pointerEvents=shown ? "auto" : "none";
-      pins[i].tabIndex=shown ? 0 : -1;
+      pins[i].style.visibility = shown ? "visible" : "hidden";
+      pins[i].style.pointerEvents = shown ? "auto" : "none";
+      pins[i].tabIndex = shown ? 0 : -1;
     }
-    return target;
+    return p;
   });
 }
 
 function updateReadout(rect: DOMRect | null) {
   const geometry = globeGeometry();
-  const coords = rect && hover && geometry.enter > .9 ? unprojectGlobe(
+  const coords = rect && hover ? unprojectGlobe(
     (hover.x - rect.left - geometry.x) / geometry.r,
     -(hover.y - rect.top - geometry.y) / geometry.r, longitude, tilt
   ) : null;
@@ -314,176 +290,172 @@ function updateReadout(rect: DOMRect | null) {
   if (longitudeOutput.textContent !== longitudeText) longitudeOutput.textContent = longitudeText;
 }
 
-function updateScene() {
-  progress = motion.matches ? 1 : clamp(-journey.getBoundingClientRect().top / (journey.offsetHeight - stage.offsetHeight));
-  // Finish flying the hero character field into the top-left brand as the globe rises.
-  fieldExit = motion.matches ? 0 : range(progress, .02, .42);
-  // Hand the name over only as the canvas letters finish arriving at the brand position.
-  identityName.style.opacity = String(motion.matches ? 1 : range(fieldExit, .86, 1));
-  const worldOpacity = motion.matches ? 1 : range(progress, .44, .88);
-  copy.style.opacity = String(worldOpacity);
-  copy.style.pointerEvents = "none";
-  copy.inert = worldOpacity < .9;
-  // Only controls intercept pointers; the middle remains a draggable globe.
-  const copyPointer = worldOpacity > .9 ? "auto" : "none";
-  if (copyPointer !== lastCopyPointer) { lastCopyPointer = copyPointer; copyControls.forEach(e => e.style.pointerEvents = copyPointer); }
-  // Enable the visible globe as it settles, independently of the later copy fade.
-  const bounds = globeGeometry(), globeReady = bounds.enter > .9;
-  globeInput.style.left = `${bounds.x-bounds.r}px`;
-  globeInput.style.top = `${canvasTop+bounds.y-bounds.r}px`;
-  globeInput.style.width = `${bounds.r*2}px`;
-  globeInput.style.height = `${bounds.r*2}px`;
-  globeInput.style.pointerEvents = globeReady ? "auto" : "none";
-  globeInput.tabIndex = globeReady ? 0 : -1;
-  for (let i = 0; i < words.length; i++) {
-    const leave = motion.matches ? 0 : range(progress, .01 + i * .02, .32 + i * .025);
-    words[i].style.transform = `translate3d(0, ${-leave * height * (.3 + i * .05)}px, 0)`;
-    words[i].style.opacity = String(1 - leave);
-  }
-  const meta = opening.querySelector<HTMLElement>(".hero-meta")!;
-  meta.style.opacity = String(motion.matches ? 1 : 1 - range(progress,.05,.26));
-  opening.style.setProperty("--hero-fade", meta.style.opacity);
-  meta.inert = !motion.matches && progress > .26;
-  opening.querySelector<HTMLElement>(".hero-clock")!.style.opacity = meta.style.opacity;
-}
-
 function frame(now: number) {
   raf = 0;
-  if (!visible || document.hidden || (!dirty && motion.matches && !focusTarget)) return;
+  const anyVisible = openingVisible || worldVisible;
+  if (!anyVisible || document.hidden || (!dirty && motion.matches && !focusTarget)) return;
   const elapsed = Math.min(50, now - (previous || now));
   previous = now;
-  if (sceneDirty) {
-    updateScene();
-    cachedEarthRect = hover ? earth.getBoundingClientRect() : null;
-    sceneDirty = false;
-  }
   const activelyScrolling = now - lastScrollAt < 180;
-  const earthRect = hover ? (cachedEarthRect ?? (cachedEarthRect = earth.getBoundingClientRect())) : null;
-  const cursor = drag ? "grabbing" : "grab";
-  if (globeInput.style.cursor !== cursor) globeInput.style.cursor = cursor;
-  if (focusTarget) {
-    const amount=motion.matches ? 1 : 1-Math.exp(-elapsed/140);
-    longitude+=(focusTarget.longitude-longitude)*amount; tilt+=(focusTarget.tilt-tilt)*amount;
-    if (Math.abs(focusTarget.longitude-longitude)<.02 && Math.abs(focusTarget.tilt-tilt)<.001) {longitude=focusTarget.longitude;tilt=focusTarget.tilt;focusTarget=null;}
+
+  if (openingVisible) {
+    heroField.draw(now, 0, motion.matches, activelyScrolling);
   }
-  if (!focusTarget && !drag && !motion.matches && progress > .90) {
-    const horizontal = coastStep(velocityLon, elapsed), vertical = coastStep(velocityTilt, elapsed);
-    longitude += horizontal.distance;
-    tilt = clamp(tilt + vertical.distance, -1.2, 1.2);
-    velocityLon = Math.abs(horizontal.velocity) < .0001 ? 0 : horizontal.velocity;
-    velocityTilt = Math.abs(vertical.velocity) < .000001 || Math.abs(tilt) >= 1.2 ? 0 : vertical.velocity;
-    if (!paused && gallery.hidden && !activelyScrolling) longitude += elapsed * .0025 * autoDirection;
+
+  if (worldVisible) {
+    const cursor = drag ? "grabbing" : "grab";
+    if (globeInput.style.cursor !== cursor) globeInput.style.cursor = cursor;
+    if (focusTarget) {
+      const amount = motion.matches ? 1 : 1 - Math.exp(-elapsed / 140);
+      longitude += (focusTarget.longitude - longitude) * amount;
+      tilt += (focusTarget.tilt - tilt) * amount;
+      if (Math.abs(focusTarget.longitude - longitude) < .02 && Math.abs(focusTarget.tilt - tilt) < .001) {
+        longitude = focusTarget.longitude;
+        tilt = focusTarget.tilt;
+        focusTarget = null;
+      }
+    }
+    if (!focusTarget && !drag && !motion.matches) {
+      const horizontal = coastStep(velocityLon, elapsed), vertical = coastStep(velocityTilt, elapsed);
+      longitude += horizontal.distance;
+      tilt = clamp(tilt + vertical.distance, -1.2, 1.2);
+      velocityLon = Math.abs(horizontal.velocity) < .0001 ? 0 : horizontal.velocity;
+      velocityTilt = Math.abs(vertical.velocity) < .000001 || Math.abs(tilt) >= 1.2 ? 0 : vertical.velocity;
+      if (!paused && gallery.hidden && !activelyScrolling) longitude += elapsed * .0025 * autoDirection;
+    }
+    drawGlobe();
+    if (hover && !activelyScrolling) {
+      updateReadout(earth.getBoundingClientRect());
+    }
   }
-  heroField.draw(now, fieldExit, motion.matches, activelyScrolling);
-  drawGlobe();
-  updateReadout(earthRect);
+
   dirty = false;
   if (!motion.matches || focusTarget) start();
 }
-function start() { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); }
+function start() { if (!raf && (openingVisible || worldVisible) && !document.hidden) raf = requestAnimationFrame(frame); }
 function stop() { cancelAnimationFrame(raf); raf = 0; previous = 0; }
 
 globeInput.style.touchAction = "pan-y";
 function coordinatesAt(clientX: number, clientY: number) {
   const rect = earth.getBoundingClientRect(), g = globeGeometry();
-  return unprojectGlobe((clientX-rect.left-g.x)/g.r, -(clientY-rect.top-g.y)/g.r, longitude, tilt);
+  return unprojectGlobe((clientX - rect.left - g.x) / g.r, -(clientY - rect.top - g.y) / g.r, longitude, tilt);
 }
 globeInput.addEventListener("pointerdown", e => {
   if (!e.isPrimary || e.button !== 0 || activePointer !== null) return;
-  hover = {x:e.clientX,y:e.clientY};
-  const clicked = coordinatesAt(e.clientX,e.clientY);
+  hover = { x: e.clientX, y: e.clientY };
+  const clicked = coordinatesAt(e.clientX, e.clientY);
   if (!clicked) return;
-  // A drag begins with a deliberate point too, including touch and pen input.
-  lastClicked=clicked; lastHovered=clicked;
-  focusTarget=null; velocityLon=0; velocityTilt=0;
-  dragDistance=0; drag=true; activePointer=e.pointerId;
-  pointerX=e.clientX; pointerY=e.clientY; pointerTime=e.timeStamp;
-  globeInput.setPointerCapture(e.pointerId); dirty=true; start();
+  lastClicked = clicked; lastHovered = clicked;
+  focusTarget = null; velocityLon = 0; velocityTilt = 0;
+  dragDistance = 0; drag = true; activePointer = e.pointerId;
+  pointerX = e.clientX; pointerY = e.clientY; pointerTime = e.timeStamp;
+  globeInput.setPointerCapture(e.pointerId); dirty = true; start();
 });
 globeInput.addEventListener("pointermove", e => {
   if (activePointer !== null && activePointer !== e.pointerId) return;
-  hover={x:e.clientX,y:e.clientY};
-  if (drag && !coordinatesAt(e.clientX,e.clientY)) {
-    // Capture guarantees release delivery, but must never extend the drag area.
-    finishDrag(e); hover=null;
+  hover = { x: e.clientX, y: e.clientY };
+  if (drag && !coordinatesAt(e.clientX, e.clientY)) {
+    finishDrag(e); hover = null;
     return;
   }
   if (drag) {
-    const dx=e.clientX-pointerX, dy=e.clientY-pointerY;
-    const dt=clamp(e.timeStamp-pointerTime, 4, 50);
-    dragDistance+=Math.abs(dx)+Math.abs(dy);
-    const turn=dx*.22, pitch=e.pointerType === "mouse" ? dy*.0025 : 0;
-    longitude+=turn; tilt=clamp(tilt+pitch,-1.2,1.2);
+    const dx = e.clientX - pointerX, dy = e.clientY - pointerY;
+    const dt = clamp(e.timeStamp - pointerTime, 4, 50);
+    dragDistance += Math.abs(dx) + Math.abs(dy);
+    const turn = dx * .22, pitch = e.pointerType === "mouse" ? dy * .0025 : 0;
+    longitude += turn; tilt = clamp(tilt + pitch, -1.2, 1.2);
     if (dx !== 0 || dy !== 0) {
-      velocityLon=velocityLon*.45+clamp(turn/dt,-.18,.18)*.55;
-      velocityTilt=velocityTilt*.45+clamp(pitch/dt,-.002,.002)*.55;
-      pointerTime=e.timeStamp;
+      velocityLon = velocityLon * .45 + clamp(turn / dt, -.18, .18) * .55;
+      velocityTilt = velocityTilt * .45 + clamp(pitch / dt, -.002, .002) * .55;
+      pointerTime = e.timeStamp;
     }
-    if (Math.abs(dx)>.5) autoDirection=dx>0 ? 1 : -1;
-    pointerX=e.clientX; pointerY=e.clientY;
+    if (Math.abs(dx) > .5) autoDirection = dx > 0 ? 1 : -1;
+    pointerX = e.clientX; pointerY = e.clientY;
   }
-  dirty=true; start();
+  dirty = true; start();
 });
 function finishDrag(e: PointerEvent, cancelled = false) {
   if (e.pointerId !== activePointer) return;
-  if (!cancelled && dragDistance < 6) lastClicked=coordinatesAt(e.clientX,e.clientY) ?? lastClicked;
-  // A brief pause eases the release velocity down instead of an abrupt cutoff.
-  const releaseDecay = Math.exp(-Math.max(0,e.timeStamp-pointerTime-40)/160);
-  velocityLon*=releaseDecay; velocityTilt*=releaseDecay;
-  if (cancelled || motion.matches || dragDistance < 6) {velocityLon=0;velocityTilt=0;}
-  drag=false; activePointer=null;
-  if (e.pointerType !== "mouse" || cancelled) hover=null;
+  if (!cancelled && dragDistance < 6) lastClicked = coordinatesAt(e.clientX, e.clientY) ?? lastClicked;
+  const releaseDecay = Math.exp(-Math.max(0, e.timeStamp - pointerTime - 40) / 160);
+  velocityLon *= releaseDecay; velocityTilt *= releaseDecay;
+  if (cancelled || motion.matches || dragDistance < 6) { velocityLon = 0; velocityTilt = 0; }
+  drag = false; activePointer = null;
+  if (e.pointerType !== "mouse" || cancelled) hover = null;
   if (globeInput.hasPointerCapture(e.pointerId)) globeInput.releasePointerCapture(e.pointerId);
-  dirty=true; start();
+  dirty = true; start();
 }
 globeInput.addEventListener("pointerup", e => finishDrag(e));
-globeInput.addEventListener("pointercancel", e => finishDrag(e,true));
-globeInput.addEventListener("lostpointercapture", e => {if (activePointer === e.pointerId) finishDrag(e,true);});
+globeInput.addEventListener("pointercancel", e => finishDrag(e, true));
+globeInput.addEventListener("lostpointercapture", e => { if (activePointer === e.pointerId) finishDrag(e, true); });
 globeInput.addEventListener("pointerleave", e => {
   if (drag) finishDrag(e);
-  hover=null;dirty=true;start();
+  hover = null; dirty = true; start();
 });
 window.addEventListener("blur", () => {
-  const pointer=activePointer; activePointer=null; drag=false; hover=null;
-  if (pointer !== null) {velocityLon=0;velocityTilt=0;}
+  const pointer = activePointer; activePointer = null; drag = false; hover = null;
+  if (pointer !== null) { velocityLon = 0; velocityTilt = 0; }
   if (pointer !== null && globeInput.hasPointerCapture(pointer)) globeInput.releasePointerCapture(pointer);
-  dirty=true;start();
+  dirty = true; start();
 });
 globeInput.addEventListener("focus", () => {
   if (hover) return;
-  const rect=earth.getBoundingClientRect(), g=globeGeometry();
-  hover={x:rect.left+g.x,y:rect.top+g.y}; dirty=true; start();
+  const rect = earth.getBoundingClientRect(), g = globeGeometry();
+  hover = { x: rect.left + g.x, y: rect.top + g.y }; dirty = true; start();
 });
-globeInput.addEventListener("blur", () => { paused=false; hover=null; dirty=true; start(); });
+globeInput.addEventListener("blur", () => { paused = false; hover = null; dirty = true; start(); });
 globeInput.addEventListener("keydown", e => {
-  if (!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)) return;
-  e.preventDefault(); paused=true; velocityLon=0;velocityTilt=0;
-  const rect=earth.getBoundingClientRect(), g=globeGeometry();
-  hover={x:rect.left+g.x,y:rect.top+g.y};
-  if (e.key==="ArrowLeft") longitude-=3;
-  if (e.key==="ArrowRight") longitude+=3;
-  if (e.key==="ArrowUp") tilt=clamp(tilt-.05,-1.2,1.2);
-  if (e.key==="ArrowDown") tilt=clamp(tilt+.05,-1.2,1.2);
-  dirty=true; start();
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+  e.preventDefault(); paused = true; velocityLon = 0; velocityTilt = 0;
+  const rect = earth.getBoundingClientRect(), g = globeGeometry();
+  hover = { x: rect.left + g.x, y: rect.top + g.y };
+  if (e.key === "ArrowLeft") longitude -= 3;
+  if (e.key === "ArrowRight") longitude += 3;
+  if (e.key === "ArrowUp") tilt = clamp(tilt - .05, -1.2, 1.2);
+  if (e.key === "ArrowDown") tilt = clamp(tilt + .05, -1.2, 1.2);
+  dirty = true; start();
 });
 window.addEventListener("pointermove", e => {
   if (e.pointerType !== "mouse" || drag) return;
   const target = e.target;
   if (target instanceof Element && target.closest("button,a,[data-gallery]")) return;
-  hover = {x:e.clientX,y:e.clientY}; dirty=true; start();
-}, {passive:true});
-document.documentElement.addEventListener("pointerleave", () => {hover=null;dirty=true;start();});
-window.addEventListener("scroll", () => { lastScrollAt = performance.now(); sceneDirty = true; dirty = true; start(); }, {passive:true});
+  hover = { x: e.clientX, y: e.clientY }; dirty = true; start();
+}, { passive: true });
+document.documentElement.addEventListener("pointerleave", () => { hover = null; dirty = true; start(); });
+let scrollFadeFrame = 0;
+window.addEventListener("scroll", () => {
+  lastScrollAt = performance.now();
+  if (!scrollFadeFrame) {
+    scrollFadeFrame = requestAnimationFrame(() => {
+      scrollFadeFrame = 0;
+      syncIdentityFade();
+    });
+  }
+}, { passive: true });
 let resizeTimer = 0;
-window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(resize,100); });
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(resize, 100); });
 motionPreference.addEventListener("change", () => { document.documentElement.toggleAttribute("data-reduced", motion.matches); resize(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else {dirty = true; start();} });
-new IntersectionObserver(entries => { visible = entries[0].isIntersecting; if (visible) {dirty = true; start();} else stop(); }).observe(journey);
+document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else { dirty = true; start(); } });
+
+new IntersectionObserver(entries => {
+  openingVisible = entries[entries.length - 1].isIntersecting;
+  if (openingVisible) { dirty = true; start(); }
+  else if (!worldVisible) stop();
+}, { rootMargin: "120px 0px" }).observe(opening);
+
+new IntersectionObserver(entries => {
+  worldVisible = entries[entries.length - 1].isIntersecting;
+  if (worldVisible) { dirty = true; start(); }
+  else if (!openingVisible) stop();
+}, { rootMargin: "200px 0px" }).observe(worldStage);
 
 function updateClock() {
-  document.querySelector<HTMLElement>("[data-world-clock]")!.textContent = new Date().toLocaleTimeString("en-GB",{timeZone:globeLocations[Math.max(0,selectedPlace)].timeZone,hour12:false}); document.querySelector<HTMLElement>("[data-hero-clock]")!.textContent = `LOCAL ${new Date().toLocaleTimeString("en-GB", {hour12:false,hour:"2-digit",minute:"2-digit"})}`; }
-updateClock(); window.setInterval(() => { if (!document.hidden) updateClock(); },1000);
-fetch("/data/countries.json").then(r => {if (!r.ok) throw new Error("Map unavailable"); return r.json();}).then((data: {features:GeoFeature[]}) => {
+  document.querySelector<HTMLElement>("[data-world-clock]")!.textContent = new Date().toLocaleTimeString("en-GB", { timeZone: globeLocations[Math.max(0, selectedPlace)].timeZone, hour12: false });
+  document.querySelector<HTMLElement>("[data-hero-clock]")!.textContent = `LOCAL ${new Date().toLocaleTimeString("en-GB", { hour12: false, hour: "2-digit", minute: "2-digit" })}`;
+}
+updateClock();
+window.setInterval(() => { if (!document.hidden) updateClock(); }, 1000);
+fetch("/data/countries.json").then(r => { if (!r.ok) throw new Error("Map unavailable"); return r.json(); }).then((data: { features: GeoFeature[] }) => {
   land = {
     type: "MultiPolygon",
     coordinates: data.features.flatMap(f => prepareGlobePolygons(f.geometry).map(p => p.coordinates))
@@ -505,119 +477,119 @@ function renderPhoto(direction = 0) {
   const photo = place.photos[photoIndex];
   galleryImage.hidden = !photo; photoPlaceholder.hidden = !!photo;
   if (photo) {
-    galleryImage.src=photo.src; galleryImage.alt=photo.alt;
-    galleryImage.width=photo.width; galleryImage.height=photo.height;
-    gallery.querySelector<HTMLElement>("[data-photo-deck]")!.style.aspectRatio=`${photo.width} / ${photo.height}`;
+    galleryImage.src = photo.src; galleryImage.alt = photo.alt;
+    galleryImage.width = photo.width; galleryImage.height = photo.height;
+    gallery.querySelector<HTMLElement>("[data-photo-deck]")!.style.aspectRatio = `${photo.width} / ${photo.height}`;
+  } else {
+    galleryImage.removeAttribute("src"); galleryImage.alt = "";
   }
-  else { galleryImage.removeAttribute("src"); galleryImage.alt=""; }
-  document.querySelector<HTMLElement>("[data-photo-city]")!.textContent=place.english.toUpperCase();
-  document.querySelector<HTMLElement>("[data-place-coordinates]")!.textContent=`${place.lat.toFixed(4)}° N / ${place.lon.toFixed(4)}° E`;
-  document.querySelector<HTMLElement>("[data-photo-count]")!.textContent=`${String(photoIndex+1).padStart(2,"0")} / ${String(count).padStart(2,"0")}`;
-  photoFront.getAnimations().forEach(a=>a.cancel());
+  document.querySelector<HTMLElement>("[data-photo-city]")!.textContent = place.english.toUpperCase();
+  document.querySelector<HTMLElement>("[data-place-coordinates]")!.textContent = `${place.lat.toFixed(4)}° N / ${place.lon.toFixed(4)}° E`;
+  document.querySelector<HTMLElement>("[data-photo-count]")!.textContent = `${String(photoIndex + 1).padStart(2, "0")} / ${String(count).padStart(2, "0")}`;
+  photoFront.getAnimations().forEach(a => a.cancel());
   if (!motion.matches && direction && count > 0) photoFront.animate([
-    {transform:`translateX(${direction*38}px) rotate(${direction*7}deg)`,opacity:0},
-    {transform:"translateX(0) rotate(-1deg)",opacity:1}
-  ],{duration:420,easing:"cubic-bezier(.22,1,.36,1)"});
+    { transform: `translateX(${direction * 38}px) rotate(${direction * 7}deg)`, opacity: 0 },
+    { transform: "translateX(0) rotate(-1deg)", opacity: 1 }
+  ], { duration: 420, easing: "cubic-bezier(.22,1,.36,1)" });
 }
 
-function openPlace(index:number, trigger:HTMLElement) {
-  const alreadyOpen=!gallery.hidden;
-  const place=globeLocations[index];
-  const from=pinPositions[index];
-  const rect=earth.getBoundingClientRect();
-  const source=from && from.z>=0 ? {x:rect.left+from.x,y:rect.top+from.y} : {x:trigger.getBoundingClientRect().left,y:trigger.getBoundingClientRect().top};
-  velocityLon=0;velocityTilt=0;
-  selectedPlace=index; photoIndex=0; hover=null; lastClicked={lat:place.lat,lon:place.lon}; returnFocus=trigger;
-  const target=longitude+((( -place.lon-longitude+180)%360+360)%360)-180;
-  focusTarget={longitude:target,tilt:INITIAL_TILT};
-  document.querySelector<HTMLElement>("[data-gallery-title]")!.textContent=place.name;
-  document.querySelector<HTMLElement>("[data-gallery-english]")!.textContent=place.english;
-  pins.forEach((pin,i)=>pin.setAttribute("aria-expanded",String(i===index)));
-  locationButtons.forEach(button=>button.setAttribute("aria-pressed",String(Number(button.dataset.location)===index)));
-  intro.hidden=true; gallery.hidden=false; stage.classList.add("gallery-open");
-  galleryGeneration++; galleryAnimation?.cancel(); galleryAnimation=null;
+function openPlace(index: number, trigger: HTMLElement) {
+  const alreadyOpen = !gallery.hidden;
+  const place = globeLocations[index];
+  const from = pinPositions[index];
+  const rect = earth.getBoundingClientRect();
+  const source = from && from.z >= 0 ? { x: rect.left + from.x, y: rect.top + from.y } : { x: trigger.getBoundingClientRect().left, y: trigger.getBoundingClientRect().top };
+  velocityLon = 0; velocityTilt = 0;
+  selectedPlace = index; photoIndex = 0; hover = null; lastClicked = { lat: place.lat, lon: place.lon }; returnFocus = trigger;
+  const target = longitude + (((-place.lon - longitude + 180) % 360 + 360) % 360) - 180;
+  focusTarget = { longitude: target, tilt: INITIAL_TILT };
+  document.querySelector<HTMLElement>("[data-gallery-title]")!.textContent = place.name;
+  document.querySelector<HTMLElement>("[data-gallery-english]")!.textContent = place.english;
+  pins.forEach((pin, i) => pin.setAttribute("aria-expanded", String(i === index)));
+  locationButtons.forEach(button => button.setAttribute("aria-pressed", String(Number(button.dataset.location) === index)));
+  intro.hidden = true; gallery.hidden = false; stage.classList.add("gallery-open");
+  galleryGeneration++; galleryAnimation?.cancel(); galleryAnimation = null;
   renderPhoto(alreadyOpen ? 1 : 0);
   if (!motion.matches && !alreadyOpen) {
-    const destination=gallery.getBoundingClientRect();
-    galleryAnimation=gallery.animate([
-      {transform:`translate(${source.x-destination.left}px,${source.y-destination.top}px) scale(.03)`,opacity:0},
-      {transform:"translate(0,0) scale(1)",opacity:1}
-    ],{duration:620,easing:"cubic-bezier(.22,1,.36,1)"});
-    const deck=gallery.querySelector<HTMLElement>(".photo-deck")!;
-    deck.animate([{transform:"rotate(7deg) scale(.93)"},{transform:"rotate(0) scale(1)"}],{duration:750,easing:"cubic-bezier(.22,1,.36,1)"});
+    const destination = gallery.getBoundingClientRect();
+    galleryAnimation = gallery.animate([
+      { transform: `translate(${source.x - destination.left}px,${source.y - destination.top}px) scale(.03)`, opacity: 0 },
+      { transform: "translate(0,0) scale(1)", opacity: 1 }
+    ], { duration: 620, easing: "cubic-bezier(.22,1,.36,1)" });
+    const deck = gallery.querySelector<HTMLElement>(".photo-deck")!;
+    deck.animate([{ transform: "rotate(7deg) scale(.93)" }, { transform: "rotate(0) scale(1)" }], { duration: 750, easing: "cubic-bezier(.22,1,.36,1)" });
   }
-  if (!alreadyOpen && trigger.matches(":focus-visible")) galleryClose.focus({preventScroll:true});
-  dirty=true;start();updateClock();
+  if (!alreadyOpen && trigger.matches(":focus-visible")) galleryClose.focus({ preventScroll: true });
+  dirty = true; start(); updateClock();
 }
 
 function closeGallery() {
-  if(gallery.hidden)return;
-  const generation=++galleryGeneration;
+  if (gallery.hidden) return;
+  const generation = ++galleryGeneration;
   galleryAnimation?.cancel();
-  const finish=()=>{
-    if(generation!==galleryGeneration)return;
-    gallery.hidden=true; intro.hidden=false; stage.classList.remove("gallery-open");
-    pins.forEach(pin=>pin.setAttribute("aria-expanded","false"));
-    const focus=returnFocus;
-    if(focus && focus.getClientRects().length && getComputedStyle(focus).visibility!=="hidden")focus.focus({preventScroll:true});
-    else locationButtons[selectedPlace]?.focus({preventScroll:true});
-    hover=null; dirty=true;start();
+  const finish = () => {
+    if (generation !== galleryGeneration) return;
+    gallery.hidden = true; intro.hidden = false; stage.classList.remove("gallery-open");
+    pins.forEach(pin => pin.setAttribute("aria-expanded", "false"));
+    const focus = returnFocus;
+    if (focus && focus.getClientRects().length && getComputedStyle(focus).visibility !== "hidden") focus.focus({ preventScroll: true });
+    else locationButtons[selectedPlace]?.focus({ preventScroll: true });
+    hover = null; dirty = true; start();
   };
-  if(motion.matches){finish();return;}
-  galleryAnimation=gallery.animate([{opacity:1,transform:"translateY(0) scale(1)"},{opacity:0,transform:"translateY(15px) scale(.95)"}],{duration:180,easing:"ease-in",fill:"forwards"});
-  galleryAnimation.finished.then(finish).catch(()=>{});
+  if (motion.matches) { finish(); return; }
+  galleryAnimation = gallery.animate([{ opacity: 1, transform: "translateY(0) scale(1)" }, { opacity: 0, transform: "translateY(15px) scale(.95)" }], { duration: 180, easing: "ease-in", fill: "forwards" });
+  galleryAnimation.finished.then(finish).catch(() => {});
 }
 
-pins.forEach((pin,i)=>{
-  pin.addEventListener("click",()=>openPlace(i,pin));
-  pin.addEventListener("pointerenter",()=>{hover=null;dirty=true;start();});
+pins.forEach((pin, i) => {
+  pin.addEventListener("click", () => openPlace(i, pin));
+  pin.addEventListener("pointerenter", () => { hover = null; dirty = true; start(); });
 });
-locationButtons.forEach(button=>button.addEventListener("click",()=>openPlace(Number(button.dataset.location),button)));
-galleryClose.addEventListener("click",closeGallery);
-document.querySelector("[data-photo-next]")!.addEventListener("click",()=>{photoIndex++;renderPhoto(1);});
-document.querySelector("[data-photo-prev]")!.addEventListener("click",()=>{photoIndex--;renderPhoto(-1);});
-gallery.addEventListener("keydown",e=>{
-  if(e.key==="Escape"){e.preventDefault();closeGallery();}
-  if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();const direction=e.key==="ArrowRight"?1:-1;photoIndex+=direction;renderPhoto(direction);}
+locationButtons.forEach(button => button.addEventListener("click", () => openPlace(Number(button.dataset.location), button)));
+galleryClose.addEventListener("click", closeGallery);
+document.querySelector("[data-photo-next]")!.addEventListener("click", () => { photoIndex++; renderPhoto(1); });
+document.querySelector("[data-photo-prev]")!.addEventListener("click", () => { photoIndex--; renderPhoto(-1); });
+gallery.addEventListener("keydown", e => {
+  if (e.key === "Escape") { e.preventDefault(); closeGallery(); }
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const direction = e.key === "ArrowRight" ? 1 : -1; photoIndex += direction; renderPhoto(direction); }
 });
-gallery.addEventListener("pointerenter",()=>{hover=null;dirty=true;start();});
+gallery.addEventListener("pointerenter", () => { hover = null; dirty = true; start(); });
 
 document.documentElement.toggleAttribute("data-reduced", motion.matches);
 document.documentElement.classList.add("motion-ready");
 resize();
-Promise.all([document.fonts.load('800 100px Poppins'),document.fonts.load('12px "Space Mono"')]).then(() => { lastGeometry = ""; resize(); }).catch(() => {dirty = true; start();});
+Promise.all([document.fonts.load('800 100px Poppins'), document.fonts.load('12px "Space Mono"')]).then(() => { lastGeometry = ""; resize(); }).catch(() => { dirty = true; start(); });
 
 // Preserve the original seven-strip word entrance, then collapse to plain text
 // once settled so scrolling does not move 35 clip-path layers.
 if (!motion.matches) {
+  document.querySelectorAll<HTMLElement>(".hero-word").forEach((word) => {
+    const text = word.textContent ?? "";
+    if (!text.trim()) return;
+    word.textContent = "";
+    const sizer = document.createElement("span");
+    sizer.className = "sizer";
+    sizer.textContent = text;
+    word.appendChild(sizer);
+    const STRIPS = 7;
+    for (let index = 0; index < STRIPS; index += 1) {
+      const strip = document.createElement("span");
+      strip.className = "strip";
+      strip.textContent = text;
+      const BLEED = 40;
+      const span = 100 + BLEED * 2;
+      strip.style.setProperty("--st", `${-BLEED + (index * span) / STRIPS - .4}%`);
+      strip.style.setProperty("--sb", `${100 + BLEED - ((index + 1) * span) / STRIPS - .4}%`);
+      strip.style.setProperty("--sd", `${index * 65}ms`);
+      word.appendChild(strip);
+    }
+  });
+  window.setTimeout(() => {
     document.querySelectorAll<HTMLElement>(".hero-word").forEach((word) => {
-      const text = word.textContent ?? "";
-      if (!text.trim()) return;
-      word.textContent = "";
-      const sizer = document.createElement("span");
-      sizer.className = "sizer";
-      sizer.textContent = text;
-      word.appendChild(sizer);
-      const STRIPS = 7;
-      for (let index = 0; index < STRIPS; index += 1) {
-        const strip = document.createElement("span");
-        strip.className = "strip";
-        strip.textContent = text;
-        // 裁剪范围上下各留 40% 出血（g/y 等下伸部超出词框较多），条带间重叠 .4% 消除接缝
-        const BLEED = 40;
-        const span = 100 + BLEED * 2;
-        strip.style.setProperty("--st", `${-BLEED + (index * span) / STRIPS - .4}%`);
-        strip.style.setProperty("--sb", `${100 + BLEED - ((index + 1) * span) / STRIPS - .4}%`);
-        strip.style.setProperty("--sd", `${index * 65}ms`);
-        word.appendChild(strip);
-      }
+      const sizer = word.querySelector<HTMLElement>(".sizer");
+      if (sizer?.textContent) word.textContent = sizer.textContent;
     });
-    window.setTimeout(() => {
-      document.querySelectorAll<HTMLElement>(".hero-word").forEach((word) => {
-        const sizer = word.querySelector<HTMLElement>(".sizer");
-        if (sizer?.textContent) word.textContent = sizer.textContent;
-      });
-    }, 1500);
-  }
+  }, 1500);
+}
 
 document.documentElement.classList.add("js");

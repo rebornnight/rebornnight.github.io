@@ -24,6 +24,10 @@ const globe = earth.getContext("2d");
 const clamp = (n: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t); };
 const range = (n: number, a: number, b: number) => smooth((n - a) / (b - a));
+// Ease-in with unit exit slope (f'(0) = 0, f'(1) = 1) so the globe accelerates
+// smoothly into view and arrives at progress = 1 with matching scroll velocity
+// instead of braking to a halt right before the sticky stage unpins.
+const riseEase = (n: number) => { const t = clamp(n); return t * t * (2 - t); };
 let canvasTop = 0;
 let width = 0, height = 0, ratio = 1, progress = 0, fieldExit = 0;
 let longitude = -105, tilt = INITIAL_TILT, paused = false;
@@ -93,7 +97,7 @@ function renderGlobeSprite(targetR: number) {
   if (!globeSpriteCtx || targetR < 1) return false;
   const nextSpriteR = Math.max(60, Math.round(targetR));
   const nextSpriteDim = (nextSpriteR + SPRITE_PAD) * 2;
-  const lonBucket = (Math.round(longitude * 6) / 6).toFixed(2);
+  const lonBucket = (Math.round(longitude * 3) / 3).toFixed(2);
   const spriteKey = `${nextSpriteR}:${ratio}:${lonBucket}:${tilt.toFixed(4)}:${land ? 1 : 0}`;
   if (spriteKey === lastSpriteKey) return true;
   lastSpriteKey = spriteKey;
@@ -185,14 +189,12 @@ function resize() {
 }
 
 function globeGeometry() {
-  // Reach enter = 1 right at progress = 1.0 so the stage unpins the exact
-  // moment the globe finishes rising, with zero dead-zone pause in either direction.
-  const enter = motion.matches ? 1 : range(progress, .26, 1);
+  const enter = motion.matches ? 1 : riseEase((progress - .22) / .78);
   const mobile = width < 600;
   const settledR = settledGlobeRadius(width, height);
   const centerY = mobile ? (motion.matches ? .49 : .475) : width < 1100 ? .47 : .485;
   const radius = settledR + (Math.min(width * .85, height * .94) - settledR) * (1 - enter);
-  return {r:radius, settledR, x:width / 2, y:height * centerY + (1 - enter) * height * 1.3, enter};
+  return {r:radius, settledR, x:width / 2, y:height * centerY + (1 - enter) * height * 1.05, enter};
 }
 
 function drawGlobe() {
@@ -215,7 +217,7 @@ function drawGlobe() {
     return;
   }
   const activeInteraction = drag || focusTarget !== null || Math.abs(velocityLon) > 0.01;
-  const lonKey = activeInteraction ? longitude.toFixed(2) : (Math.round(longitude * 6) / 6).toFixed(2);
+  const lonKey = activeInteraction ? longitude.toFixed(2) : (Math.round(longitude * 3) / 3).toFixed(2);
   const globeKey = `${lonKey}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${enter.toFixed(3)}:${land ? 1 : 0}`;
   if (globeKey === lastGlobeKey) return;
   lastGlobeKey = globeKey;
@@ -225,7 +227,7 @@ function drawGlobe() {
     const p = projectGlobe(lat, lon, longitude, tilt);
     return {x:cx + p.x * r, y:cy - p.y * r, z:p.z};
   };
-  const enterAlpha = range(enter, 0, .25);
+  const enterAlpha = range(enter, 0, .22);
 
   if (!activeInteraction && renderGlobeSprite(settledR)) {
     const scale = r / spriteR;
@@ -260,7 +262,7 @@ function drawGlobe() {
   }
 
   // Two short registration corners frame the globe, without intercepting pointers.
-  const cornerAlpha = range(enter, .85, 1);
+  const cornerAlpha = range(enter, .82, 1);
   if (cornerAlpha > 0) {
     globe.save();
     globe.globalAlpha = cornerAlpha;
@@ -281,7 +283,7 @@ function drawGlobe() {
   pinPositions = globeLocations.map((place, i) => {
     const p = project(place.lat, place.lon);
     const target = p;
-    const shown = enter > .97 && p.z >= 0;
+    const shown = enter > .94 && p.z >= 0;
     if (shown && (Number.isNaN(pinCoords[i].x) || Math.abs(pinCoords[i].x - target.x) >= .1 || Math.abs(pinCoords[i].y - target.y) >= .1)) {
       pinCoords[i].x = target.x;
       pinCoords[i].y = target.y;
@@ -318,7 +320,7 @@ function updateScene() {
   fieldExit = motion.matches ? 0 : range(progress, .02, .42);
   // Hand the name over only as the canvas letters finish arriving at the brand position.
   identityName.style.opacity = String(motion.matches ? 1 : range(fieldExit, .86, 1));
-  const worldOpacity = motion.matches ? 1 : range(progress, .56, .96);
+  const worldOpacity = motion.matches ? 1 : range(progress, .44, .88);
   copy.style.opacity = String(worldOpacity);
   copy.style.pointerEvents = "none";
   copy.inert = worldOpacity < .9;
@@ -350,15 +352,12 @@ function frame(now: number) {
   if (!visible || document.hidden || (!dirty && motion.matches && !focusTarget)) return;
   const elapsed = Math.min(50, now - (previous || now));
   previous = now;
-  // Both heroField.draw() and drawGlobe() composite pre-rendered offscreen snapshots
-  // in 1-2 GPU drawImage calls (~0.3ms), so run them on every display frame without
-  // artificial 24fps frame-skipping judder.
   if (sceneDirty) {
     updateScene();
     cachedEarthRect = hover ? earth.getBoundingClientRect() : null;
     sceneDirty = false;
   }
-  const activelyScrolling = now - lastScrollAt < 140;
+  const activelyScrolling = now - lastScrollAt < 180;
   const earthRect = hover ? (cachedEarthRect ?? (cachedEarthRect = earth.getBoundingClientRect())) : null;
   const cursor = drag ? "grabbing" : "grab";
   if (globeInput.style.cursor !== cursor) globeInput.style.cursor = cursor;

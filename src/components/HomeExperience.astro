@@ -2,6 +2,7 @@
 import { globeLocations } from "../config/globe-locations";
 import { siteConfig } from "../config/site";
 import Header from "./Header.astro";
+import { HERO_PORTRAIT } from "../data/hero-portrait";
 ---
 
     <a class="skip" href="#current">Skip to current chapter</a>
@@ -10,20 +11,14 @@ import Header from "./Header.astro";
         <span class="current-anchor" data-screen-stop id="current" aria-hidden="true"></span>
         <div class="stage" data-stage>
           <div class="opening" data-opening>
-            <canvas class="text-field" data-field aria-hidden="true"></canvas>
-            <div class="hero-scanline" aria-hidden="true"></div>
-            <div class="static-name" aria-hidden="true">rebornnight</div>
+            <img class="hero-portrait" src={HERO_PORTRAIT} alt="rebornnight portrait" fetchpriority="high" />
             <h1 id="journey-title" class="sr-only">rebornnight: born in 2007, exploring life beyond school through personal experiments with AI</h1>
-            <div class="hero-words" aria-hidden="true">
-      <span class="hero-word word-ai">Proof</span>
-      <span class="hero-word word-experiment">Motion</span>
-      <span class="hero-word word-beta">Signal</span>
-      <span class="hero-word word-world">Build</span>
-      <span class="hero-word word-07">System</span>
-    </div>
-            <canvas class="text-overprint" data-field-overprint aria-hidden="true"></canvas>
-            <span class="hero-clock" data-hero-clock aria-hidden="true">LOCAL --:--</span>
-            <div class="hero-meta"><span class="hero-meta-center">From high school → real world</span><a class="hero-scroll" href="#current">Scroll ↓</a></div>
+            <div class="hero-marquee" aria-hidden="true" data-preserve-language><div class="hero-marquee-track"><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span></div></div>
+            <div class="hero-role" data-preserve-language>
+              <svg class="hero-role-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 10v8H10"/></svg>
+              <p>AI Builder<br />Student &amp; Explorer</p>
+            </div>
+            <svg class="hero-globe-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="32" cy="32" r="29"/><ellipse cx="32" cy="32" rx="13" ry="29"/><ellipse cx="32" cy="32" rx="24" ry="29"/><path d="M3 32h58M8 18h48M8 46h48"/></svg>
           </div>
           <canvas class="earth" data-earth aria-hidden="true"></canvas>
           <div class="globe-input" data-globe-input role="img" tabindex="-1" aria-label="Interactive globe: hover or touch for coordinates; drag within the globe or use the arrow keys to rotate"></div>
@@ -46,7 +41,7 @@ import Header from "./Header.astro";
           </div>
         </div>
       </section>
-    <script>import "../lib/home-experience"; import "../lib/home-scroll"; import "../lib/home-signal";</script>
+    <script>import "../lib/home-experience"; import "../lib/home-scroll";</script>
 
 <style>
   @font-face { font-family: "Chivo Mono"; src: url("/fonts/chivo-mono-400-latin.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
@@ -286,4 +281,33 @@ import Header from "./Header.astro";
   @media(prefers-reduced-motion:reduce) { .hero-scanline { display:none; } }
   :global(html[data-reduced]) .hero-scanline { display:none; }
   :global(.hero-signal) { position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none; opacity:var(--hero-fade,1); }
+
+  /* Dennis-style portrait opening: full-bleed photo, scrolling name marquee,
+     role line bottom-left, wireframe globe bottom-right. The whole opening
+     slides up on scroll (see updateScene) to reveal the globe stage. */
+  .opening { background: #a9a9a9; overflow: clip; will-change: transform; }
+  .opening::after { display: none; }
+  .hero-portrait { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; animation: hero-portrait-in 1.4s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes hero-portrait-in { from { transform: scale(1.12); } to { transform: scale(1); } }
+  .hero-marquee { position: absolute; left: 0; right: 0; bottom: 21svh; overflow: hidden; color: #fdfdfd; pointer-events: none; }
+  .hero-marquee-track { display: flex; width: max-content; animation: hero-marquee 18s linear infinite; will-change: transform; }
+  .hero-marquee-track span { font: 500 clamp(110px, 14.5vw, 230px)/1.05 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.03em; white-space: nowrap; }
+  @keyframes hero-marquee { to { transform: translateX(-50%); } }
+  .hero-role { position: absolute; left: 4%; bottom: 5.5svh; color: #fdfdfd; }
+  .hero-role-arrow { width: 22px; height: 22px; display: block; margin-bottom: 26px; }
+  .hero-role p { margin: 0; font: 400 clamp(19px, 1.7vw, 27px)/1.35 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; }
+  .hero-globe-icon { position: absolute; right: 4%; bottom: 5.5svh; width: clamp(52px, 4.5vw, 72px); height: auto; color: #fdfdfd; animation: hero-globe-spin 14s linear infinite; }
+  @keyframes hero-globe-spin { to { transform: rotate(360deg); } }
+  @media(max-width: 759px) {
+    .hero-portrait { object-position: center 12%; }
+    .hero-marquee { bottom: 24svh; }
+    .hero-marquee-track span { font-size: 21vw; }
+    .hero-role { left: 6%; bottom: 6svh; }
+    .hero-role p { font-size: 21px; }
+    .hero-globe-icon { right: 6%; bottom: 6svh; width: 54px; }
+  }
+  @media(prefers-reduced-motion: reduce) {
+    .hero-portrait, .hero-marquee-track, .hero-globe-icon { animation: none !important; }
+  }
+  :global(html[data-reduced]) .hero-portrait, :global(html[data-reduced]) .hero-marquee-track, :global(html[data-reduced]) .hero-globe-icon { animation: none !important; }
 </style>

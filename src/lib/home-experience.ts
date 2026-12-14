@@ -1,5 +1,4 @@
 import { globeLocations } from "../config/globe-locations";
-import { createOriginalHeroField } from "./original-hero-field";
 import { projectGlobe, unprojectGlobe, INITIAL_TILT, createGlobeProjection, prepareGlobePolygons, coastStep } from "./globe-projection";
 import { geoPath } from "d3-geo";
 import type { Polygon, MultiPolygon, MultiLineString } from "geojson";
@@ -7,13 +6,10 @@ type GeoFeature = { geometry: Polygon | MultiPolygon };
 const journey = document.querySelector<HTMLElement>("[data-journey]")!;
 const stage = document.querySelector<HTMLElement>("[data-stage]")!;
 const opening = document.querySelector<HTMLElement>("[data-opening]")!;
-const field = document.querySelector<HTMLCanvasElement>("[data-field]")!;
 const earth = document.querySelector<HTMLCanvasElement>("[data-earth]")!;
 const globeInput = document.querySelector<HTMLElement>("[data-globe-input]")!;
 const copy = document.querySelector<HTMLElement>("[data-world-copy]")!;
-const words = [...document.querySelectorAll<HTMLElement>(".hero-word")];
 const identityName = document.querySelector<HTMLElement>("[data-identity-name]")!;
-const heroField = createOriginalHeroField(opening, field, identityName);
 const latitudeOutput = document.querySelector<HTMLElement>("[data-hover-lat]")!;
 const longitudeOutput = document.querySelector<HTMLElement>("[data-hover-lon]")!;
 const mapStatus = document.querySelector<HTMLElement>("[data-map-status]")!;
@@ -29,7 +25,7 @@ const range = (n: number, a: number, b: number) => smooth((n - a) / (b - a));
 // instead of braking to a halt right before the sticky stage unpins.
 const riseEase = (n: number) => { const t = clamp(n); return t * t * (2 - t); };
 let canvasTop = 0;
-let width = 0, height = 0, ratio = 1, progress = 0, fieldExit = 0;
+let width = 0, height = 0, ratio = 1, progress = 0;
 let longitude = -105, tilt = INITIAL_TILT, paused = false;
 let drag = false, pointerX = 0, pointerY = 0, dragDistance = 0;
 let velocityLon = 0, velocityTilt = 0, pointerTime = 0, autoDirection = 1;
@@ -185,7 +181,7 @@ function resize() {
     canvas.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
   renderGlobeSprite(settledGlobeRadius(width, height));
-  heroField.resize(); document.documentElement.classList.add("has-field"); dirty = true; start();
+  dirty = true; start();
 }
 
 function globeGeometry() {
@@ -316,10 +312,12 @@ function updateReadout(rect: DOMRect | null) {
 
 function updateScene() {
   progress = motion.matches ? 1 : clamp(-journey.getBoundingClientRect().top / (journey.offsetHeight - stage.offsetHeight));
-  // Finish flying the hero character field into the top-left brand as the globe rises.
-  fieldExit = motion.matches ? 0 : range(progress, .02, .42);
-  // Hand the name over only as the canvas letters finish arriving at the brand position.
-  identityName.style.opacity = String(motion.matches ? 1 : range(fieldExit, .86, 1));
+  // Dennis-style opening: the portrait panel slides up and away as the
+  // globe rises beneath it; the brand name fades in as the panel leaves.
+  const openingLeave = motion.matches ? 0 : range(progress, 0, .42);
+  opening.style.transform = openingLeave ? `translate3d(0, ${-openingLeave * 100}%, 0)` : "";
+  opening.style.visibility = openingLeave >= 1 ? "hidden" : "";
+  identityName.style.opacity = String(motion.matches ? 1 : range(progress, .26, .42));
   const worldOpacity = motion.matches ? 1 : range(progress, .44, .88);
   copy.style.opacity = String(worldOpacity);
   copy.style.pointerEvents = "none";
@@ -335,16 +333,6 @@ function updateScene() {
   globeInput.style.height = `${bounds.r*2}px`;
   globeInput.style.pointerEvents = globeReady ? "auto" : "none";
   globeInput.tabIndex = globeReady ? 0 : -1;
-  for (let i = 0; i < words.length; i++) {
-    const leave = motion.matches ? 0 : range(progress, .01 + i * .02, .32 + i * .025);
-    words[i].style.transform = `translate3d(0, ${-leave * height * (.3 + i * .05)}px, 0)`;
-    words[i].style.opacity = String(1 - leave);
-  }
-  const meta = opening.querySelector<HTMLElement>(".hero-meta")!;
-  meta.style.opacity = String(motion.matches ? 1 : 1 - range(progress,.05,.26));
-  opening.style.setProperty("--hero-fade", meta.style.opacity);
-  meta.inert = !motion.matches && progress > .26;
-  opening.querySelector<HTMLElement>(".hero-clock")!.style.opacity = meta.style.opacity;
 }
 
 function frame(now: number) {
@@ -374,7 +362,6 @@ function frame(now: number) {
     velocityTilt = Math.abs(vertical.velocity) < .000001 || Math.abs(tilt) >= 1.2 ? 0 : vertical.velocity;
     if (!paused && gallery.hidden && !activelyScrolling) longitude += elapsed * .0025 * autoDirection;
   }
-  heroField.draw(now, fieldExit, motion.matches, activelyScrolling);
   drawGlobe();
   updateReadout(earthRect);
   dirty = false;
@@ -481,7 +468,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) stop(
 new IntersectionObserver(entries => { visible = entries[0].isIntersecting; if (visible) {dirty = true; start();} else stop(); }).observe(journey);
 
 function updateClock() {
-  document.querySelector<HTMLElement>("[data-world-clock]")!.textContent = new Date().toLocaleTimeString("en-GB",{timeZone:globeLocations[Math.max(0,selectedPlace)].timeZone,hour12:false}); document.querySelector<HTMLElement>("[data-hero-clock]")!.textContent = `LOCAL ${new Date().toLocaleTimeString("en-GB", {hour12:false,hour:"2-digit",minute:"2-digit"})}`; }
+  document.querySelector<HTMLElement>("[data-world-clock]")!.textContent = new Date().toLocaleTimeString("en-GB",{timeZone:globeLocations[Math.max(0,selectedPlace)].timeZone,hour12:false}); }
 updateClock(); window.setInterval(() => { if (!document.hidden) updateClock(); },1000);
 fetch("/data/countries.json").then(r => {if (!r.ok) throw new Error("Map unavailable"); return r.json();}).then((data: {features:GeoFeature[]}) => {
   land = {
@@ -587,37 +574,5 @@ document.documentElement.classList.add("motion-ready");
 resize();
 Promise.all([document.fonts.load('800 100px Poppins'),document.fonts.load('12px "Space Mono"')]).then(() => { lastGeometry = ""; resize(); }).catch(() => {dirty = true; start();});
 
-// Preserve the original seven-strip word entrance, then collapse to plain text
-// once settled so scrolling does not move 35 clip-path layers.
-if (!motion.matches) {
-    document.querySelectorAll<HTMLElement>(".hero-word").forEach((word) => {
-      const text = word.textContent ?? "";
-      if (!text.trim()) return;
-      word.textContent = "";
-      const sizer = document.createElement("span");
-      sizer.className = "sizer";
-      sizer.textContent = text;
-      word.appendChild(sizer);
-      const STRIPS = 7;
-      for (let index = 0; index < STRIPS; index += 1) {
-        const strip = document.createElement("span");
-        strip.className = "strip";
-        strip.textContent = text;
-        // 裁剪范围上下各留 40% 出血（g/y 等下伸部超出词框较多），条带间重叠 .4% 消除接缝
-        const BLEED = 40;
-        const span = 100 + BLEED * 2;
-        strip.style.setProperty("--st", `${-BLEED + (index * span) / STRIPS - .4}%`);
-        strip.style.setProperty("--sb", `${100 + BLEED - ((index + 1) * span) / STRIPS - .4}%`);
-        strip.style.setProperty("--sd", `${index * 65}ms`);
-        word.appendChild(strip);
-      }
-    });
-    window.setTimeout(() => {
-      document.querySelectorAll<HTMLElement>(".hero-word").forEach((word) => {
-        const sizer = word.querySelector<HTMLElement>(".sizer");
-        if (sizer?.textContent) word.textContent = sizer.textContent;
-      });
-    }, 1500);
-  }
 
 document.documentElement.classList.add("js");

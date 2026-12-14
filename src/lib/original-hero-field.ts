@@ -107,6 +107,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     let wasCleared = false;
     let overprintCleared = false;
     let overprintCount = -1;
+    let frozenTime = 0;
     // Word boxes relative to the hero, without their scroll translate. The only
     // per-frame movement is the inline translate3d set by home-experience, so
     // the live box is base + that offset — no layout read is needed per frame.
@@ -277,7 +278,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       });
     };
 
-    const draw = (now: number, exit: number, reduced: boolean) => {
+    const draw = (now: number, exit: number, reduced: boolean, freezeNoise = false) => {
       if (!fluidCtx || !atlasField || !atlasWord) return;
       if (exit >= 1 && !reduced) {
         if (!wasCleared) {
@@ -294,7 +295,8 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       fluidCtx.clearRect(0, 0, viewWidth, viewHeight);
       // Only a few of the existing field characters cross the large words.
       // Follow the scroll exit exactly from cached boxes plus the current translate.
-      const overprintFade = reduced ? 0 : Math.max(0, 1 - exit * 3);
+      const isCompactView = viewWidth < 700;
+      const overprintFade = reduced || (isCompactView && exit > 0.04) ? 0 : Math.max(0, 1 - exit * 3);
       if (overprintCtx) {
         if (overprintFade > 0) {
           overprintCtx.clearRect(0, 0, viewWidth, viewHeight);
@@ -323,7 +325,12 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
         }
       }
       let overprinted = 0;
-      const time = reduced ? 0 : now * TIME_SCALE;
+      if (reduced) {
+        frozenTime = 0;
+      } else if (!freezeNoise || exit === 0) {
+        frozenTime = now * TIME_SCALE;
+      }
+      const time = frozenTime;
       const halfTime = time * .5;
       // 与原站一致：滚动把噪声场垂直推移，跳动图案随滚动流动
       const scrollShift = exit * viewHeight * .05;
@@ -335,6 +342,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       const fly = exit;
       const flyEase = fly < .5 ? 4 * fly * fly * fly : 1 - Math.pow(-2 * fly + 2, 3) / 2;
       const flyS = 1 + (flyScale - 1) * flyEase;
+      const invFlyS = 1 / flyS;
       const flyCX = maskCX + (flyTargetX - maskCX) * flyEase;
       // 目标点跟踪视口左上角（hero 随滚动上移，品牌位在屏幕中的位置 = hero 坐标 scrollY + 顶栏高）
       const flyCY = maskCY + (flyTargetYBase - maskCY) * flyEase;
@@ -346,6 +354,8 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       const drawPara = paraAlpha > 0.002;
       const drawWord = wordAlpha > 0.002;
       const checkOverprint = wordBounds.length > 0;
+      const sampleX0 = (0.5 * cellWidth - flyCX) * invFlyS + maskCX;
+      const sampleStepX = cellWidth * invFlyS;
       let wordQueueLen = 0;
 
       if (drawPara) fluidCtx.globalAlpha = paraAlpha;
@@ -357,22 +367,20 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
         const rowInOverprint = checkOverprint && (baseY + cellHeight * .5) >= ovMinY && (baseY + cellHeight * .5) <= ovMaxY;
         let maskRow = -1;
         if (!staticMask && maskPixels) {
-          const sampleY = ((row + .5) * cellHeight - flyCY) / flyS + maskCY;
+          const sampleY = ((row + .5) * cellHeight - flyCY) * invFlyS + maskCY;
           if (sampleY >= -.5 && sampleY < viewHeight - .5) maskRow = (sampleY + .5) | 0;
         }
         const maskRowOffset = maskRow * viewWidth;
+        let sampleX = sampleX0;
 
-        for (let col = 0; col < gridCols; col += 1) {
+        for (let col = 0; col < gridCols; col += 1, sampleX += sampleStepX) {
           const flat = flatRow + col;
           let isWord = false;
           if (staticMask) {
             isWord = wordCells[flat] === 1;
-          } else if (maskPixels && maskRow >= 0) {
-            const sampleX = ((col + .5) * cellWidth - flyCX) / flyS + maskCX;
-            if (sampleX >= -.5 && sampleX < viewWidth - .5) {
-              const maskCol = (sampleX + .5) | 0;
-              isWord = maskPixels[(maskRowOffset + maskCol) * 4 + 3] > 100;
-            }
+          } else if (maskPixels && maskRow >= 0 && sampleX >= -.5 && sampleX < viewWidth - .5) {
+            const maskCol = (sampleX + .5) | 0;
+            isWord = maskPixels[(maskRowOffset + maskCol) * 4 + 3] > 100;
           }
           const isPara = !isWord && paraCells[flat] === 1;
           if (!isWord && !isPara) continue;

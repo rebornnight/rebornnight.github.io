@@ -104,7 +104,7 @@ if (navigation && menu) {
       const stageHeight = stage.offsetHeight || innerHeight;
       const progress = travel > 0 ? Math.min(1, Math.max(0, -journey.getBoundingClientRect().top / travel)) : 0;
       // Match the first hero word ("Proof") exit curve so "• Menu" / top links glide in lockstep.
-      const leave = range(progress, 0.025, 0.4);
+      const leave = range(progress, 0.02, 0.30);
       const offsetY = -leave * stageHeight * 0.3;
       const alpha = String(1 - leave);
       if (wordToggle) {
@@ -114,7 +114,7 @@ if (navigation && menu) {
       links.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
       links.style.opacity = alpha;
       // Reveal the floating circular button right as the globe arc starts rising into view.
-      condensed = progress >= 0.38;
+      condensed = progress >= 0.52;
     } else {
       if (wordToggle) {
         wordToggle.style.transform = "";

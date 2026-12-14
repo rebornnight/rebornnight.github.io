@@ -71,6 +71,74 @@ const gridBatches: { geometry: MultiLineString; alpha: number }[] = [];
     gridBatches.push({ geometry: { type: "MultiLineString", coordinates }, alpha });
   });
 }
+
+// Offscreen sprite for the globe during its scroll-driven rise (enter < 1):
+// avoids running d3-geo spherical clipping and polygon projection on every scroll frame.
+const globeSprite = document.createElement("canvas");
+const globeSpriteCtx = globeSprite.getContext("2d");
+const spritePath = geoPath(mapProjection, globeSpriteCtx);
+const SPRITE_PAD = 4;
+let spriteR = 0;
+let spriteDim = 0;
+let lastSpriteKey = "";
+
+function renderGlobeSprite(targetR: number) {
+  if (!globeSpriteCtx || targetR < 1) return false;
+  const nextSpriteR = Math.round(Math.min(Math.max(targetR * 1.35, 180), 460));
+  const nextSpriteDim = (nextSpriteR + SPRITE_PAD) * 2;
+  const spriteKey = `${nextSpriteR}:${ratio}:${longitude.toFixed(2)}:${tilt.toFixed(4)}:${land ? 1 : 0}`;
+  if (spriteKey === lastSpriteKey) return true;
+  lastSpriteKey = spriteKey;
+  spriteR = nextSpriteR;
+  spriteDim = nextSpriteDim;
+
+  const pxSize = Math.round(spriteDim * ratio);
+  if (globeSprite.width !== pxSize || globeSprite.height !== pxSize) {
+    globeSprite.width = pxSize;
+    globeSprite.height = pxSize;
+  }
+  globeSpriteCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  globeSpriteCtx.clearRect(0, 0, spriteDim, spriteDim);
+
+  const sc = spriteR + SPRITE_PAD;
+  globeSpriteCtx.save();
+  globeSpriteCtx.beginPath();
+  globeSpriteCtx.arc(sc, sc, spriteR, 0, Math.PI * 2);
+  globeSpriteCtx.fillStyle = "#fdfdfd";
+  globeSpriteCtx.fill();
+  globeSpriteCtx.clip();
+
+  mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(spriteR).translate([sc, sc]);
+  if (land) {
+    globeSpriteCtx.fillStyle = "#dddddd";
+    globeSpriteCtx.strokeStyle = "#909090";
+    globeSpriteCtx.lineWidth = .8;
+    globeSpriteCtx.beginPath();
+    spritePath(land);
+    globeSpriteCtx.fill();
+    globeSpriteCtx.stroke();
+  }
+  globeSpriteCtx.lineWidth = 1;
+  globeSpriteCtx.strokeStyle = "#909090";
+  for (let i = 0; i < gridBatches.length; i += 1) {
+    const batch = gridBatches[i];
+    globeSpriteCtx.globalAlpha = batch.alpha;
+    globeSpriteCtx.beginPath();
+    spritePath(batch.geometry);
+    globeSpriteCtx.stroke();
+  }
+  globeSpriteCtx.restore();
+
+  globeSpriteCtx.save();
+  globeSpriteCtx.strokeStyle = "#909090";
+  globeSpriteCtx.lineWidth = 1;
+  globeSpriteCtx.beginPath();
+  globeSpriteCtx.arc(sc, sc, spriteR, 0, Math.PI * 2);
+  globeSpriteCtx.stroke();
+  globeSpriteCtx.restore();
+  return true;
+}
+
 let raf = 0, previous = 0, dirty = true, visible = true;
 let sceneDirty = true;
 let globeCleared = false;
@@ -100,6 +168,7 @@ function resize() {
   cachedEarthRect = null;
   globeCleared = false;
   lastGlobeKey = "";
+  lastSpriteKey = "";
   for (const canvas of [earth]) {
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
     canvas.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -108,18 +177,20 @@ function resize() {
 }
 
 function globeGeometry() {
-  const enter = motion.matches ? 1 : range(progress, .12, .82);
+  // Start rising only after the hero character field finishes exiting (progress 0.36)
+  // so both heavy canvases never contend for main-thread CPU in the same frame.
+  const enter = motion.matches ? 1 : range(progress, .34, .84);
   const mobile = width < 600, compact = width < 1100;
   const endR = Math.min(width * (mobile ? .44 : compact ? .265 : .26), height * (mobile ? .245 : compact ? .32 : .365));
   const centerY = mobile ? (motion.matches ? .49 : .475) : compact ? .47 : .485;
   const settledR = width < 600 && motion.matches ? endR * .84 : endR;
   const radius = settledR + (Math.min(width * .85, height * .94) - settledR) * (1 - enter);
-  return {r:radius, x:width / 2, y:height * centerY + (1 - enter) * height * 1.3, enter};
+  return {r:radius, settledR, x:width / 2, y:height * centerY + (1 - enter) * height * 1.3, enter};
 }
 
 function drawGlobe() {
   if (!globe) return;
-  const {r, x: cx, y: cy, enter} = globeGeometry();
+  const {r, settledR, x: cx, y: cy, enter} = globeGeometry();
   if (enter === 0) {
     if (!globeCleared) {
       globe.clearRect(0, 0, width, height);
@@ -146,38 +217,58 @@ function drawGlobe() {
     return {x:cx + p.x * r, y:cy - p.y * r, z:p.z};
   };
   const enterAlpha = range(enter, 0, .25);
-  globe.save();
-  globe.globalAlpha = enterAlpha;
-  globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.fillStyle = "#fdfdfd"; globe.fill();
-  globe.clip();
-  mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(r).translate([cx, cy]);
-  if (land) {
-    globe.fillStyle = "#dddddd"; globe.strokeStyle = "#909090"; globe.lineWidth = .8;
-    globe.beginPath(); mapPath(land); globe.fill(); globe.stroke();
+
+  if (enter < 1 && renderGlobeSprite(settledR)) {
+    const scale = r / spriteR;
+    const drawSize = spriteDim * scale;
+    globe.save();
+    globe.globalAlpha = enterAlpha;
+    globe.drawImage(globeSprite, cx - drawSize * .5, cy - drawSize * .5, drawSize, drawSize);
+    globe.restore();
+  } else {
+    globe.save();
+    globe.globalAlpha = enterAlpha;
+    globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.fillStyle = "#fdfdfd"; globe.fill();
+    globe.clip();
+    mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(r).translate([cx, cy]);
+    if (land) {
+      globe.fillStyle = "#dddddd"; globe.strokeStyle = "#909090"; globe.lineWidth = .8;
+      globe.beginPath(); mapPath(land); globe.fill(); globe.stroke();
+    }
+    globe.lineWidth = 1; globe.strokeStyle = "#909090";
+    for (let i = 0; i < gridBatches.length; i += 1) {
+      const batch = gridBatches[i];
+      globe.globalAlpha = enterAlpha * batch.alpha;
+      globe.beginPath(); mapPath(batch.geometry); globe.stroke();
+    }
+    globe.restore();
+    // Outline is painted last so neither land nor clipping can soften its inner half.
+    globe.save();
+    globe.globalAlpha = enterAlpha;
+    globe.strokeStyle = "#909090"; globe.lineWidth = 1;
+    globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.stroke();
+    globe.restore();
   }
-  globe.lineWidth = 1; globe.strokeStyle = "#909090";
-  for (let i = 0; i < gridBatches.length; i += 1) {
-    const batch = gridBatches[i];
-    globe.globalAlpha = enterAlpha * batch.alpha;
-    globe.beginPath(); mapPath(batch.geometry); globe.stroke();
-  }
-  globe.restore();
-  // Outline is painted last so neither land nor clipping can soften its inner half.
-  globe.save();
-  globe.globalAlpha = enterAlpha;
-  globe.strokeStyle = "#909090"; globe.lineWidth = 1;
-  globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.stroke();
+
   // Two short registration corners frame the globe, without intercepting pointers.
-  globe.globalAlpha = range(enter, .85, 1);
-  const edge = r * 1.04, corner = width < 600 ? 7 : 9;
-  globe.beginPath();
-  globe.moveTo(cx + edge - corner, cy - edge);
-  globe.lineTo(cx + edge, cy - edge);
-  globe.lineTo(cx + edge, cy - edge + corner);
-  globe.moveTo(cx - edge, cy + edge - corner);
-  globe.lineTo(cx - edge, cy + edge);
-  globe.lineTo(cx - edge + corner, cy + edge);
-  globe.stroke(); globe.restore();
+  const cornerAlpha = range(enter, .85, 1);
+  if (cornerAlpha > 0) {
+    globe.save();
+    globe.globalAlpha = cornerAlpha;
+    globe.strokeStyle = "#909090";
+    globe.lineWidth = 1;
+    const edge = r * 1.04, corner = width < 600 ? 7 : 9;
+    globe.beginPath();
+    globe.moveTo(cx + edge - corner, cy - edge);
+    globe.lineTo(cx + edge, cy - edge);
+    globe.lineTo(cx + edge, cy - edge + corner);
+    globe.moveTo(cx - edge, cy + edge - corner);
+    globe.lineTo(cx - edge, cy + edge);
+    globe.lineTo(cx - edge + corner, cy + edge);
+    globe.stroke();
+    globe.restore();
+  }
+
   pinPositions = globeLocations.map((place, i) => {
     const p = project(place.lat, place.lon);
     const target = p;
@@ -214,10 +305,11 @@ function updateReadout(rect: DOMRect | null) {
 
 function updateScene() {
   progress = motion.matches ? 1 : clamp(-journey.getBoundingClientRect().top / (journey.offsetHeight - stage.offsetHeight));
-  fieldExit = motion.matches ? 0 : range(progress, .03, .57);
+  // Finish flying the hero character field into the top-left brand before the globe rises.
+  fieldExit = motion.matches ? 0 : range(progress, .02, .36);
   // Hand the name over only as the canvas letters finish arriving at the brand position.
-  identityName.style.opacity = String(motion.matches ? 1 : range(fieldExit, .9, 1));
-  const worldOpacity = motion.matches ? 1 : range(progress, .55, .9);
+  identityName.style.opacity = String(motion.matches ? 1 : range(fieldExit, .88, 1));
+  const worldOpacity = motion.matches ? 1 : range(progress, .66, .92);
   copy.style.opacity = String(worldOpacity);
   copy.style.pointerEvents = "none";
   copy.inert = worldOpacity < .9;
@@ -233,14 +325,14 @@ function updateScene() {
   globeInput.style.pointerEvents = globeReady ? "auto" : "none";
   globeInput.tabIndex = globeReady ? 0 : -1;
   for (let i = 0; i < words.length; i++) {
-    const leave = motion.matches ? 0 : range(progress, .025 + i * .025, .4 + i * .035);
+    const leave = motion.matches ? 0 : range(progress, .02 + i * .02, .30 + i * .025);
     words[i].style.transform = `translate3d(0, ${-leave * height * (.3 + i * .05)}px, 0)`;
     words[i].style.opacity = String(1 - leave);
   }
   const meta = opening.querySelector<HTMLElement>(".hero-meta")!;
-  meta.style.opacity = String(motion.matches ? 1 : 1 - range(progress,.08,.3));
+  meta.style.opacity = String(motion.matches ? 1 : 1 - range(progress,.06,.24));
   opening.style.setProperty("--hero-fade", meta.style.opacity);
-  meta.inert = !motion.matches && progress > .3;
+  meta.inert = !motion.matches && progress > .24;
   opening.querySelector<HTMLElement>(".hero-clock")!.style.opacity = meta.style.opacity;
 }
 
@@ -252,13 +344,14 @@ function frame(now: number) {
   previous = now;
   // Keep lightweight DOM scroll transforms locked to every display frame,
   // while capping heavy 2D canvas redraws on mobile to ~30fps so touch
-  // scrolling through lower sections never drops frames.
+  // scrolling never drops frames.
   if (sceneDirty) {
     updateScene();
     cachedEarthRect = hover ? earth.getBoundingClientRect() : null;
     sceneDirty = false;
   }
-  const canvasInterval = isCompact ? 1000 / 30 - 1 : 1000 / 60 - 1;
+  const activelyScrolling = now - lastScrollAt < 140;
+  const canvasInterval = isCompact ? (activelyScrolling ? 1000 / 24 - 1 : 1000 / 30 - 1) : 1000 / 60 - 1;
   const canPaintCanvas = drag || focusTarget !== null || (now - lastCanvasPaint >= canvasInterval);
   if (!canPaintCanvas) {
     if (!motion.matches || focusTarget || dirty) start();
@@ -273,16 +366,19 @@ function frame(now: number) {
     longitude+=(focusTarget.longitude-longitude)*amount; tilt+=(focusTarget.tilt-tilt)*amount;
     if (Math.abs(focusTarget.longitude-longitude)<.02 && Math.abs(focusTarget.tilt-tilt)<.001) {longitude=focusTarget.longitude;tilt=focusTarget.tilt;focusTarget=null;}
   }
-  if (!focusTarget && !drag && !motion.matches && progress > .5) {
+  if (!focusTarget && !drag && !motion.matches && progress > .82) {
     const horizontal = coastStep(velocityLon, elapsed), vertical = coastStep(velocityTilt, elapsed);
     longitude += horizontal.distance;
     tilt = clamp(tilt + vertical.distance, -1.2, 1.2);
     velocityLon = Math.abs(horizontal.velocity) < .0001 ? 0 : horizontal.velocity;
     velocityTilt = Math.abs(vertical.velocity) < .000001 || Math.abs(tilt) >= 1.2 ? 0 : vertical.velocity;
-    const activelyScrollingMobile = isCompact && (now - lastScrollAt < 140);
+    const activelyScrollingMobile = isCompact && activelyScrolling;
     if (!paused && gallery.hidden && !activelyScrollingMobile) longitude += elapsed * .0025 * autoDirection;
   }
-  heroField.draw(now, fieldExit, motion.matches); drawGlobe(); updateReadout(earthRect); dirty = false;
+  heroField.draw(now, fieldExit, motion.matches, activelyScrolling);
+  drawGlobe();
+  updateReadout(earthRect);
+  dirty = false;
   if (!motion.matches || focusTarget) start();
 }
 function start() { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); }
@@ -394,6 +490,7 @@ fetch("/data/countries.json").then(r => {if (!r.ok) throw new Error("Map unavail
     coordinates: data.features.flatMap(f => prepareGlobePolygons(f.geometry).map(p => p.coordinates))
   };
   lastGlobeKey = "";
+  lastSpriteKey = "";
   dirty = true; start();
 }).catch(() => { mapStatus.hidden = false; mapStatus.textContent = "Map outlines could not load. Showing the coordinate grid."; });
 

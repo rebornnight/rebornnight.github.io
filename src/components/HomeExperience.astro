@@ -7,6 +7,7 @@ import Header from "./Header.astro";
     <a class="skip" href="#current">Skip to current chapter</a>
     <Header home />
       <section class="journey" data-journey aria-labelledby="journey-title">
+        <span class="current-anchor" data-screen-stop id="current" aria-hidden="true"></span>
         <div class="stage" data-stage>
           <div class="opening" data-opening>
             <canvas class="text-field" data-field aria-hidden="true"></canvas>
@@ -24,26 +25,24 @@ import Header from "./Header.astro";
             <span class="hero-clock" data-hero-clock aria-hidden="true">LOCAL --:--</span>
             <div class="hero-meta"><span class="hero-meta-center">From high school → real world</span><a class="hero-scroll" href="#current">Scroll ↓</a></div>
           </div>
-          <div class="world-stage" id="current" data-screen-stop data-world-stage>
-            <canvas class="earth" data-earth aria-hidden="true"></canvas>
-            <div class="globe-input" data-globe-input role="img" tabindex="-1" aria-label="Interactive globe: hover or touch for coordinates; drag within the globe or use the arrow keys to rotate"></div>
-            <div class="world-copy" data-world-copy>
-              <div class="world-title"><h2 class="world-title-en" lang="en" aria-label="An ongoing experiment in the real world"><span class="title-line" aria-hidden="true"><span>An</span> <span>ongoing</span></span><span class="title-line" aria-hidden="true">experiment</span><span class="title-line" aria-hidden="true"><span>in</span> <span>the</span> <span>real</span></span><span class="title-line" aria-hidden="true">world</span></h2><h2 class="world-title-zh" lang="zh-CN"><span>一场持续进行的</span><span>真实世界</span><span>实验</span></h2></div>
-              <div class="world-time"><span>LOCAL TIME: <b data-world-clock>--:--:--</b></span><span>TIME ZONE: <b>UTC+08:00</b></span></div>
-              {globeLocations.map((place, index) => <button class="map-pin" data-pin={index} type="button" aria-label={`Open ${place.name} notes`} aria-expanded="false" aria-controls="place-gallery"><i></i><span>{place.name}</span></button>)}
-              <div class="world-intro" data-world-intro><p class="intro-english" lang="en">I’m rebornnight, exploring the world with AI. Learning in public, building something real.</p><a class="world-now" href={siteConfig.kosx.url} target="_blank" rel="noopener noreferrer" lang="en"><span>Now at</span><img src="/kosx-logo-black.png" alt={siteConfig.kosx.name} width="2350" height="397" loading="lazy" decoding="async" /></a><div class="place-index" lang="en" aria-label="Places">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-controls="place-gallery">{place.english}</button>)}</div></div>
-              <section class="place-gallery" id="place-gallery" data-gallery hidden aria-labelledby="gallery-title">
-                <header><div><span data-gallery-english>Chongqing</span><h3 id="gallery-title" data-gallery-title>Chongqing</h3></div><button type="button" data-gallery-close aria-label="Close place notes">×</button></header>
-                <div class="photo-deck" data-photo-deck>
-                  <div class="photo-back back-two" aria-hidden="true"></div><div class="photo-back back-one" aria-hidden="true"></div>
-                  <div class="photo-front" data-photo-front><img data-gallery-image hidden alt="" /><div class="photo-placeholder" data-photo-placeholder><span data-photo-city>CHONGQING</span><strong>ON THE MAP</strong><span class="place-coordinates" data-place-coordinates></span><small>Photos to come.</small></div></div>
-                </div>
-                <footer data-photo-footer><span data-photo-count aria-live="polite"></span><div data-photo-controls><button type="button" data-photo-prev aria-label="Previous photo">←</button><button type="button" data-photo-next aria-label="Next photo">→</button></div></footer>
-                <div class="gallery-places" aria-label="Choose a place">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-pressed="false">{place.name}</button>)}</div>
-              </section>
-              <output class="globe-readout" data-readout aria-label="Globe coordinates"><span>LAT <b data-hover-lat>—</b></span><span>LON <b data-hover-lon>—</b></span></output>
-              <p class="map-status" data-map-status hidden role="status"></p>
-            </div>
+          <canvas class="earth" data-earth aria-hidden="true"></canvas>
+          <div class="globe-input" data-globe-input role="img" tabindex="-1" aria-label="Interactive globe: hover or touch for coordinates; drag within the globe or use the arrow keys to rotate"></div>
+          <div class="world-copy" data-world-copy>
+            <div class="world-title"><h2 class="world-title-en" lang="en" aria-label="An ongoing experiment in the real world"><span class="title-line" aria-hidden="true"><span>An</span> <span>ongoing</span></span><span class="title-line" aria-hidden="true">experiment</span><span class="title-line" aria-hidden="true"><span>in</span> <span>the</span> <span>real</span></span><span class="title-line" aria-hidden="true">world</span></h2><h2 class="world-title-zh" lang="zh-CN"><span>一场持续进行的</span><span>真实世界</span><span>实验</span></h2></div>
+            <div class="world-time"><span>LOCAL TIME: <b data-world-clock>--:--:--</b></span><span>TIME ZONE: <b>UTC+08:00</b></span></div>
+            {globeLocations.map((place, index) => <button class="map-pin" data-pin={index} type="button" aria-label={`Open ${place.name} notes`} aria-expanded="false" aria-controls="place-gallery"><i></i><span>{place.name}</span></button>)}
+            <div class="world-intro" data-world-intro><p class="intro-english" lang="en">I’m rebornnight, exploring the world with AI. Learning in public, building something real.</p><a class="world-now" href={siteConfig.kosx.url} target="_blank" rel="noopener noreferrer" lang="en"><span>Now at</span><img src="/kosx-logo-black.png" alt={siteConfig.kosx.name} width="2350" height="397" loading="lazy" decoding="async" /></a><div class="place-index" lang="en" aria-label="Places">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-controls="place-gallery">{place.english}</button>)}</div></div>
+            <section class="place-gallery" id="place-gallery" data-gallery hidden aria-labelledby="gallery-title">
+              <header><div><span data-gallery-english>Chongqing</span><h3 id="gallery-title" data-gallery-title>Chongqing</h3></div><button type="button" data-gallery-close aria-label="Close place notes">×</button></header>
+              <div class="photo-deck" data-photo-deck>
+                <div class="photo-back back-two" aria-hidden="true"></div><div class="photo-back back-one" aria-hidden="true"></div>
+                <div class="photo-front" data-photo-front><img data-gallery-image hidden alt="" /><div class="photo-placeholder" data-photo-placeholder><span data-photo-city>CHONGQING</span><strong>ON THE MAP</strong><span class="place-coordinates" data-place-coordinates></span><small>Photos to come.</small></div></div>
+              </div>
+              <footer data-photo-footer><span data-photo-count aria-live="polite"></span><div data-photo-controls><button type="button" data-photo-prev aria-label="Previous photo">←</button><button type="button" data-photo-next aria-label="Next photo">→</button></div></footer>
+              <div class="gallery-places" aria-label="Choose a place">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-pressed="false">{place.name}</button>)}</div>
+            </section>
+            <output class="globe-readout" data-readout aria-label="Globe coordinates"><span>LAT <b data-hover-lat>—</b></span><span>LON <b data-hover-lon>—</b></span></output>
+            <p class="map-status" data-map-status hidden role="status"></p>
           </div>
         </div>
       </section>
@@ -61,26 +60,42 @@ import Header from "./Header.astro";
   :global(button) { color: inherit; }
   .skip { position: fixed; z-index: 100; top: 10px; left: 20px; padding: 12px; background: var(--paper); transform: translateY(-160%); }
   .skip:focus { transform: none; }
-  .journey { position: relative; }
-  .stage { position: relative; overflow: clip; isolation: isolate; }
-  .opening { position: relative; height: 100svh; z-index: 2; pointer-events: none; overflow: hidden; }
-  .world-stage { position: relative; height: 100svh; z-index: 1; overflow: hidden; }
+  .journey { position: relative; height: 225svh; }
+  .current-anchor { position: absolute; top: calc(100% - 100svh); }
+  .stage { position: sticky; top: 0; height: 100svh; overflow: clip; isolation: isolate; }
+  .opening { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
   .text-field { position: absolute; inset: 0; width: 100%; height: 100%; contain: strict; }
   .static-name { position: absolute; top: 37%; left: 4%; font: 800 13.5vw/1 "Poppins", var(--sans); letter-spacing: -.06em; color: #d6d6d6; }
   :global(.has-field) .static-name { display: none; }
   h1 { margin: 0; font-weight: 400; }
   .earth { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; contain: strict; }
-  .globe-input { position: absolute; z-index: 2; border-radius: 50%; clip-path: circle(50%); pointer-events: auto; touch-action: pan-y; cursor: grab; }
+  .globe-input { position: absolute; z-index: 1; border-radius: 50%; clip-path: circle(50%); pointer-events: none; touch-action: pan-y; cursor: grab; }
   .world-copy a, .world-copy button { pointer-events: auto; }
-  .world-copy { --world-left: max(10.5%, calc(3% + 132px)); position: absolute; inset: 0; z-index: 3; opacity: 1; pointer-events: none; }
+  .world-copy { --world-left: max(10.5%, calc(3% + 132px)); position: absolute; inset: 0; z-index: 3; opacity: 0; pointer-events: none; will-change: opacity; }
   .world-title { position: absolute; left: var(--world-left); top: 4%; width: 43%; }
   .world-title h2 { font-size: clamp(32px, 4.5vw, 74px); line-height: 1.15; letter-spacing: -.06em; font-weight: 500; margin: 0; }
   @media(max-width: 900px) {
     .world-title { top: 14%; }
   }
   @media(max-width: 600px) {
+    .journey { height: 205svh; }
     .world-title { left: 6%; }
   }
+  @media(prefers-reduced-motion: reduce) {
+    .journey { height: auto; } .stage { position: relative; height: 165svh; }
+    .opening { height: 80svh; }
+    .earth { top: 80svh; height: 85svh; } .world-copy { top: 80svh; height: 85svh; opacity: 1; }
+  }
+  :global(html[data-reduced]) .journey { height: auto; }
+  :global(html[data-reduced]) .stage { position: relative; height: 165svh; }
+  :global(html[data-reduced]) .opening { height: 80svh; }
+  :global(html[data-reduced]) .earth { top: 80svh; height: 85svh; }
+  :global(html[data-reduced]) .world-copy { top: 80svh; height: 85svh; opacity: 1; }
+  :global(html:not(.motion-ready)) .world-copy { opacity: 1; }
+  :global(html:not(.motion-ready)) .journey { height: auto; }
+  :global(html:not(.motion-ready)) .stage { position: relative; height: 180svh; }
+  :global(html:not(.motion-ready)) .opening { height: 85svh; }
+  :global(html:not(.motion-ready)) .world-copy { top: 90svh; height: 90svh; }
   .hero-words {
     position: absolute;
     inset: 0;
@@ -97,6 +112,7 @@ import Header from "./Header.astro";
     letter-spacing: -.01em;
     white-space: nowrap;
     color: var(--ink);
+    will-change: transform, opacity;
   }
 
   .word-ai { top: 7%; left: 1.5%; font-size: clamp(5rem, 11vw, 10rem); }
@@ -253,7 +269,7 @@ import Header from "./Header.astro";
   .hero-meta { color: #6b6b6b; font-size: 12px; }
   .hero-clock { font-size: 12px; }
   .hero-scroll { font-size: 12px; padding: 14px 10px; margin: -14px -10px; }
-  .opening::after { content: ""; position: absolute; inset: auto 0 0; height: 190px; background: linear-gradient(to top, var(--paper) 12%, #fdfdfdb8 55%, transparent); pointer-events: none; z-index: 2; }
+  .opening::after { content: ""; position: absolute; inset: auto 0 0; height: 190px; background: linear-gradient(to top, var(--paper) 12%, #fdfdfdb8 55%, transparent); pointer-events: none; z-index: 2; opacity: var(--hero-fade, 1); }
   .world-intro { display: grid; justify-items: end; }
   .world-now { margin-top: 16px; gap: 9px; }
   .world-now > span { font-size: 13px; letter-spacing: 0; color: #6b6b6b; }

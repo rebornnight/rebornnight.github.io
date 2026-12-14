@@ -63,12 +63,11 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
   .site-navigation.is-home.is-condensed .site-nav-links,
   .site-navigation.is-home.is-condensed .site-menu-word { pointer-events: none; visibility: hidden; }
 
-  .site-menu-toggle { position: fixed; z-index: 46; top: 20px; right: 3%; width: 64px; height: 64px; display: grid; align-content: center; justify-items: center; gap: 7px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.16); background: #1c1d20; color: #fdfdfd; cursor: pointer; pointer-events: none; visibility: hidden; opacity: 0; scale: 0; transition: scale .4s cubic-bezier(.34,1.36,.64,1), opacity .22s ease, visibility 0s linear .4s, background .25s ease; will-change: transform, opacity; }
+  .site-menu-toggle { position: fixed; z-index: 46; top: 20px; right: 3%; width: 64px; height: 64px; display: grid; align-content: center; justify-items: center; gap: 7px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.16); background: #1c1d20; color: #fdfdfd; cursor: pointer; pointer-events: none; visibility: hidden; transform: scale(0); transition: background .25s ease, border-color .25s ease; will-change: transform; }
   .site-menu-toggle span { width: 22px; height: 1.2px; background: currentColor; }
   @media (hover: hover) and (pointer: fine) {
     .site-menu-toggle:hover { background: var(--accent); border-color: transparent; }
   }
-  .site-navigation.is-condensed .site-menu-toggle { opacity: 1; visibility: visible; pointer-events: auto; scale: 1; transition: scale .45s cubic-bezier(.34,1.36,.64,1), opacity .2s ease, visibility 0s linear 0s, background .25s ease; }
   .site-navigation.is-dark { color: #fdfdfd; }
   .site-navigation.is-dark .site-menu-toggle { border-color: rgba(255, 255, 255, 0.24); }
 

@@ -21,6 +21,10 @@ if (navigation && menu) {
   let openingFrame = 0;
   let destination: HTMLElement | null = null;
   let activeTrigger: HTMLButtonElement = toggle;
+  let toggleInitialized = false;
+  let toggleShown = false;
+  let toggleTarget = false;
+  let toggleAnimating = false;
 
   const smooth = (n: number) => {
     const t = Math.min(1, Math.max(0, n));
@@ -31,6 +35,54 @@ if (navigation && menu) {
     reduced.matches ||
     document.documentElement.hasAttribute("data-reduced") ||
     new URLSearchParams(location.search).get("motion") === "reduce";
+
+  const applyToggleInstant = (visible: boolean) => {
+    toggleShown = visible;
+    toggle.style.visibility = visible ? "visible" : "hidden";
+    toggle.style.pointerEvents = visible ? "auto" : "none";
+    toggle.style.transform = visible ? "scale(1)" : "scale(0)";
+    toggle.inert = !visible;
+  };
+
+  // Play the full solid scale pop-in / pop-out at a constant duration regardless of scroll speed.
+  const runToggleTransition = async () => {
+    if (toggleAnimating || toggleTarget === toggleShown) return;
+    if (isReducedMotion()) {
+      applyToggleInstant(toggleTarget);
+      return;
+    }
+    toggleAnimating = true;
+    const next = toggleTarget;
+    if (next) {
+      toggle.style.visibility = "visible";
+      toggle.style.pointerEvents = "auto";
+      toggle.inert = false;
+    } else {
+      toggle.style.pointerEvents = "none";
+      toggle.inert = true;
+    }
+    const animation = toggle.animate(
+      next
+        ? [{ transform: "scale(0)" }, { transform: "scale(1)" }]
+        : [{ transform: "scale(1)" }, { transform: "scale(0)" }],
+      {
+        duration: next ? 420 : 380,
+        easing: next ? "cubic-bezier(0.34, 1.36, 0.64, 1)" : "cubic-bezier(0.65, 0, 0.35, 1)",
+        fill: "forwards"
+      }
+    );
+    try {
+      await animation.finished;
+    } catch {
+      /* Cancelled animation still settles to the target state below. */
+    }
+    toggleShown = next;
+    toggle.style.transform = next ? "scale(1)" : "scale(0)";
+    if (!next) toggle.style.visibility = "hidden";
+    animation.cancel();
+    toggleAnimating = false;
+    if (toggleTarget !== toggleShown) void runToggleTransition();
+  };
 
   // The footer can only reach the header (top < 65) once it is on screen, so
   // read its position only while it is near the viewport.
@@ -77,9 +129,16 @@ if (navigation && menu) {
     navigation.classList.toggle("is-condensed", condensed);
     navigation.classList.toggle("is-dark", !!footer && footerNear && footer.getBoundingClientRect().top < 65);
     links.inert = condensed || isMobile;
-    toggle.inert = !condensed;
     if (wordToggle) wordToggle.inert = condensed || !isMobile;
     identity.inert = condensed && !home;
+
+    toggleTarget = condensed;
+    if (!toggleInitialized) {
+      toggleInitialized = true;
+      applyToggleInstant(condensed);
+    } else if (toggleTarget !== toggleShown && !toggleAnimating) {
+      void runToggleTransition();
+    }
   };
   function schedule() { if (!scheduled) { scheduled = true; requestAnimationFrame(render); } }
   addEventListener("scroll", schedule, { passive: true });

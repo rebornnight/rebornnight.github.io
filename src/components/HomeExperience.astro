@@ -60,7 +60,7 @@ import Header from "./Header.astro";
   :global(button) { color: inherit; }
   .skip { position: fixed; z-index: 100; top: 10px; left: 20px; padding: 12px; background: var(--paper); transform: translateY(-160%); }
   .skip:focus { transform: none; }
-  .journey { position: relative; height: 285svh; }
+  .journey { position: relative; height: 225svh; }
   .current-anchor { position: absolute; top: calc(100% - 100svh); }
   .stage { position: sticky; top: 0; height: 100svh; overflow: clip; isolation: isolate; }
   .opening { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
@@ -78,7 +78,7 @@ import Header from "./Header.astro";
     .world-title { top: 14%; }
   }
   @media(max-width: 600px) {
-    .journey { height: 260svh; }
+    .journey { height: 205svh; }
     .world-title { left: 6%; }
   }
   @media(prefers-reduced-motion: reduce) {

@@ -185,9 +185,9 @@ function resize() {
 }
 
 function globeGeometry() {
-  // Start rising only after the hero character field finishes exiting (progress 0.36)
-  // so both heavy canvases never contend for main-thread CPU in the same frame.
-  const enter = motion.matches ? 1 : range(progress, .34, .84);
+  // Reach enter = 1 right at progress = 1.0 so the stage unpins the exact
+  // moment the globe finishes rising, with zero dead-zone pause in either direction.
+  const enter = motion.matches ? 1 : range(progress, .26, 1);
   const mobile = width < 600;
   const settledR = settledGlobeRadius(width, height);
   const centerY = mobile ? (motion.matches ? .49 : .475) : width < 1100 ? .47 : .485;
@@ -314,11 +314,11 @@ function updateReadout(rect: DOMRect | null) {
 
 function updateScene() {
   progress = motion.matches ? 1 : clamp(-journey.getBoundingClientRect().top / (journey.offsetHeight - stage.offsetHeight));
-  // Finish flying the hero character field into the top-left brand before the globe rises.
-  fieldExit = motion.matches ? 0 : range(progress, .02, .36);
+  // Finish flying the hero character field into the top-left brand as the globe rises.
+  fieldExit = motion.matches ? 0 : range(progress, .02, .42);
   // Hand the name over only as the canvas letters finish arriving at the brand position.
-  identityName.style.opacity = String(motion.matches ? 1 : range(fieldExit, .88, 1));
-  const worldOpacity = motion.matches ? 1 : range(progress, .66, .92);
+  identityName.style.opacity = String(motion.matches ? 1 : range(fieldExit, .86, 1));
+  const worldOpacity = motion.matches ? 1 : range(progress, .56, .96);
   copy.style.opacity = String(worldOpacity);
   copy.style.pointerEvents = "none";
   copy.inert = worldOpacity < .9;
@@ -334,14 +334,14 @@ function updateScene() {
   globeInput.style.pointerEvents = globeReady ? "auto" : "none";
   globeInput.tabIndex = globeReady ? 0 : -1;
   for (let i = 0; i < words.length; i++) {
-    const leave = motion.matches ? 0 : range(progress, .02 + i * .02, .30 + i * .025);
+    const leave = motion.matches ? 0 : range(progress, .01 + i * .02, .32 + i * .025);
     words[i].style.transform = `translate3d(0, ${-leave * height * (.3 + i * .05)}px, 0)`;
     words[i].style.opacity = String(1 - leave);
   }
   const meta = opening.querySelector<HTMLElement>(".hero-meta")!;
-  meta.style.opacity = String(motion.matches ? 1 : 1 - range(progress,.06,.24));
+  meta.style.opacity = String(motion.matches ? 1 : 1 - range(progress,.05,.26));
   opening.style.setProperty("--hero-fade", meta.style.opacity);
-  meta.inert = !motion.matches && progress > .24;
+  meta.inert = !motion.matches && progress > .26;
   opening.querySelector<HTMLElement>(".hero-clock")!.style.opacity = meta.style.opacity;
 }
 
@@ -367,7 +367,7 @@ function frame(now: number) {
     longitude+=(focusTarget.longitude-longitude)*amount; tilt+=(focusTarget.tilt-tilt)*amount;
     if (Math.abs(focusTarget.longitude-longitude)<.02 && Math.abs(focusTarget.tilt-tilt)<.001) {longitude=focusTarget.longitude;tilt=focusTarget.tilt;focusTarget=null;}
   }
-  if (!focusTarget && !drag && !motion.matches && progress > .82) {
+  if (!focusTarget && !drag && !motion.matches && progress > .90) {
     const horizontal = coastStep(velocityLon, elapsed), vertical = coastStep(velocityTilt, elapsed);
     longitude += horizontal.distance;
     tilt = clamp(tilt + vertical.distance, -1.2, 1.2);

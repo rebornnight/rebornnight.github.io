@@ -82,11 +82,13 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     const COLOR_FIELD = "#bdbdbd";  // Slightly darker than the designer’s #cbcbcb field.
     const COLOR_WORD = "#1a1a1a";   // 轮廓内（深，近黑但仍是跳动的字）
 
-    // Offscreen snapshot of the background 4-column paragraph characters so
-    // scroll frames composite the entire paragraph layer in 1 drawImage call
-    // instead of issuing ~2,000 individual drawImage calls every frame.
+    // Offscreen snapshots for the background paragraph layer and the foreground
+    // brand word layer so scroll frames composite both in 2 drawImage calls (~0.2ms)
+    // instead of running per-cell mask loops during touch/wheel scroll.
     const paraSnapshot = document.createElement("canvas");
     const paraSnapshotCtx = paraSnapshot.getContext("2d");
+    const wordSnapshot = document.createElement("canvas");
+    const wordSnapshotCtx = wordSnapshot.getContext("2d");
 
     let viewWidth = 0;
     let viewHeight = 0;
@@ -100,11 +102,16 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     let wordCells = new Uint8Array(0);
     let cachedWordIdx = new Int16Array(0);
     let cachedParaIdx = new Int16Array(0);
-    let maskPixels: Uint8ClampedArray | null = null;
+    let wordMinRow = 0;
+    let wordMaxRow = 0;
+    let wordMinCol = 0;
+    let wordMaxCol = 0;
+    let wordBoxX = 0;
+    let wordBoxY = 0;
+    let wordBoxW = 1;
+    let wordBoxH = 1;
     let maskCX = 0;
     let maskCY = 0;
-    let maskTotalW = 0;
-    let maskTotalH = 0;
     let flyScale = 1;
     let flyTargetX = 0;
     let flyTargetYBase = 0;
@@ -118,7 +125,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     let overprintCount = -1;
     let lastNoisePaint = -Infinity;
     let lastDrawnExit = -1;
-    let paraSnapshotValid = false;
+    let snapshotValid = false;
     let wordBases: { left: number; right: number; top: number; bottom: number }[] = [];
     const translateYOf = (word: HTMLElement) => {
       const match = /translate3d\(\s*[^,]+,\s*(-?[\d.e+-]+)px/.exec(word.style.transform);
@@ -210,11 +217,8 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       const maskData = maskCtx.getImageData(0, 0, viewWidth, viewHeight).data;
 
       // 飞行参数：滚动时整幅掩码向视口左上角品牌位缩放平移，粒子字母"变成"品牌标识
-      maskPixels = maskData;
       maskCX = viewWidth / 2;
       maskCY = viewHeight / 2;
-      maskTotalW = totalWidth * 0.56;
-      maskTotalH = maskSize * 0.9;
       const brand = identityName.getBoundingClientRect();
       const canvasBounds = fluidCanvas.getBoundingClientRect();
       flyScale = brand.width / totalWidth;
@@ -246,8 +250,12 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
         });
       });
 
-      // Precompute static mask hit-map for exit === 0.
+      // Precompute static mask hit-map and tight bounding box.
       wordCells = new Uint8Array(totalCells);
+      wordMinRow = gridRows;
+      wordMaxRow = 0;
+      wordMinCol = gridCols;
+      wordMaxCol = 0;
       for (let row = 0; row < gridRows; row += 1) {
         const maskRow = Math.round((row + .5) * cellHeight);
         if (maskRow < 0 || maskRow >= viewHeight) continue;
@@ -257,9 +265,29 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
           const maskCol = Math.round((col + .5) * cellWidth);
           if (maskCol >= 0 && maskCol < viewWidth && maskData[(rowOffset + maskCol) * 4 + 3] > 100) {
             wordCells[flatOffset + col] = 1;
+            if (row < wordMinRow) wordMinRow = row;
+            if (row > wordMaxRow) wordMaxRow = row;
+            if (col < wordMinCol) wordMinCol = col;
+            if (col > wordMaxCol) wordMaxCol = col;
           }
         }
       }
+      if (wordMinRow > wordMaxRow) {
+        wordMinRow = 0;
+        wordMaxRow = 0;
+        wordMinCol = 0;
+        wordMaxCol = 0;
+      }
+
+      atlasCellWidth = Math.ceil(cellWidth) + 2;
+      wordBoxX = Math.max(0, wordMinCol * cellWidth - 2);
+      wordBoxY = Math.max(0, wordMinRow * cellHeight);
+      wordBoxW = Math.max(4, (wordMaxCol - wordMinCol + 1) * cellWidth + 4);
+      wordBoxH = Math.max(4, (wordMaxRow - wordMinRow + 1) * cellHeight);
+
+      wordSnapshot.width = Math.max(1, Math.round(wordBoxW * dpr));
+      wordSnapshot.height = Math.max(1, Math.round(wordBoxH * dpr));
+      wordSnapshotCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       // 整格填满宣言文本：字母飞到哪里都有字符可用，并直接存为整数图集索引
       charToIndex = new Map();
@@ -283,7 +311,6 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       cachedWordIdx = new Int16Array(totalCells).fill(-1);
       cachedParaIdx = new Int16Array(totalCells).fill(-1);
 
-      atlasCellWidth = Math.ceil(cellWidth) + 2;
       atlasOffsets = new Float32Array(charToIndex.size);
       const atlasStride = atlasCellWidth * dpr;
       for (let i = 0; i < atlasOffsets.length; i += 1) {
@@ -294,7 +321,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       wasCleared = false;
       lastNoisePaint = -Infinity;
       lastDrawnExit = -1;
-      paraSnapshotValid = false;
+      snapshotValid = false;
 
       const origin = fluidHero.getBoundingClientRect();
       wordBases = foregroundWords.map(word => {
@@ -305,10 +332,10 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       });
     };
 
-    // Recompute noise sampling at ~9Hz (matching TIME_SCALE = 1e-4) and cache
-    // both the glyph indices and the static paragraph snapshot canvas.
-    const refreshNoiseGrid = (now: number, exit: number, reduced: boolean) => {
-      if (!atlasField || !paraSnapshotCtx) return;
+    // Recompute noise sampling at ~9Hz (matching TIME_SCALE = 1e-4) and bake both
+    // the background paragraph canvas and the cropped brand word canvas.
+    const refreshNoiseSnapshots = (now: number, exit: number, reduced: boolean) => {
+      if (!atlasField || !atlasWord || !paraSnapshotCtx || !wordSnapshotCtx) return;
       const time = reduced ? 0 : now * TIME_SCALE;
       const halfTime = time * .5;
       const scrollShift = exit * viewHeight * .05;
@@ -318,10 +345,13 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       const srcAtlasW = atlasCellWidth * dpr;
 
       paraSnapshotCtx.clearRect(0, 0, viewWidth, viewHeight);
+      wordSnapshotCtx.clearRect(0, 0, wordBoxW, wordBoxH);
+
       for (let row = 0; row < gridRows; row += 1) {
         const baseY = row * cellHeight;
         const noiseY = (row + scrollShift) * FREQ;
         const flatRow = row * gridCols;
+        const inWordRows = row >= wordMinRow && row <= wordMaxRow;
         for (let col = 0; col < gridCols; col += 1) {
           const flat = flatRow + col;
           const selfIdx = gridIdx[flat];
@@ -330,13 +360,20 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
             cachedParaIdx[flat] = -1;
             continue;
           }
-          const angle = Math.PI * 2 * noise3(col * FREQ, noiseY, halfTime);
-          const wCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(angle))));
-          const wRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(angle))));
-          const wIdx = gridIdx[wRow * gridCols + wCol];
-          cachedWordIdx[flat] = wIdx >= 0 ? wIdx : selfIdx;
 
-          if (paraCells[flat] === 1) {
+          if (inWordRows && wordCells[flat] === 1) {
+            const angle = Math.PI * 2 * noise3(col * FREQ, noiseY, halfTime);
+            const wCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(angle))));
+            const wRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(angle))));
+            const wIdx = gridIdx[wRow * gridCols + wCol];
+            const chosenIdx = wIdx >= 0 ? wIdx : selfIdx;
+            cachedWordIdx[flat] = chosenIdx;
+            wordSnapshotCtx.drawImage(
+              atlasWord,
+              atlasOffsets[chosenIdx], 0, srcAtlasW, srcAtlasH,
+              col * cellWidth - 1 - wordBoxX, baseY - wordBoxY, atlasCellWidth, cellHeight
+            );
+          } else if (paraCells[flat] === 1) {
             const pAngle = Math.PI * 2 * noise3(col * FREQ, noiseY, time);
             const pCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(pAngle) * fieldStep)));
             const pRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(pAngle) * fieldStep)));
@@ -355,7 +392,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
           }
         }
       }
-      paraSnapshotValid = true;
+      snapshotValid = true;
     };
 
     const draw = (now: number, exit: number, reduced: boolean, freezeNoise = false) => {
@@ -376,14 +413,13 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       wasCleared = false;
 
       // TIME_SCALE = 1e-4 updates visible glyphs roughly 8-9 times per second.
-      // Skip redundant 30-60Hz canvas redraws when neither noise nor scroll changed.
-      const noiseDue = !paraSnapshotValid || (!reduced && !freezeNoise && now - lastNoisePaint >= 115);
+      const noiseDue = !snapshotValid || (!reduced && !freezeNoise && now - lastNoisePaint >= 115);
       const exitChanged = Math.abs(exit - lastDrawnExit) > 0.0005;
       if (!noiseDue && !exitChanged) return;
 
       if (noiseDue) {
         lastNoisePaint = now;
-        refreshNoiseGrid(now, exit, reduced);
+        refreshNoiseSnapshots(now, exit, reduced);
       }
       lastDrawnExit = exit;
 
@@ -408,72 +444,31 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       const fly = exit;
       const flyEase = fly < .5 ? 4 * fly * fly * fly : 1 - Math.pow(-2 * fly + 2, 3) / 2;
       const flyS = 1 + (flyScale - 1) * flyEase;
-      const invFlyS = 1 / flyS;
       const flyCX = maskCX + (flyTargetX - maskCX) * flyEase;
       const flyCY = maskCY + (flyTargetYBase - maskCY) * flyEase;
       const wordAlpha = fly < .9 ? 1 : Math.max(0, 1 - (fly - .9) / .1);
       const paraAlpha = 1 - flyEase;
-      const staticMask = exit === 0;
-      const srcAtlasH = cellHeight * dpr;
-      const srcAtlasW = atlasCellWidth * dpr;
 
-      // 1. Composite the entire paragraph character layer in a single GPU draw call.
-      if (paraAlpha > 0.002 && paraSnapshotValid) {
+      // 1. Composite the entire background paragraph layer in 1 drawImage call.
+      if (paraAlpha > 0.002 && snapshotValid) {
         fluidCtx.globalAlpha = paraAlpha;
         fluidCtx.drawImage(paraSnapshot, 0, 0, viewWidth, viewHeight);
       }
 
-      // 2. Draw only the foreground brand word characters within its bounding box.
-      if (wordAlpha > 0.002) {
+      // 2. Composite the foreground brand word snapshot in 1 drawImage call,
+      // scaled & translated toward the top-left identity position.
+      if (wordAlpha > 0.002 && snapshotValid) {
         fluidCtx.globalAlpha = wordAlpha;
-        let minRow = 0, maxRow = gridRows - 1, minCol = 0, maxCol = gridCols - 1;
-        if (!staticMask) {
-          const halfW = maskTotalW * flyS + cellWidth * 2;
-          const halfH = maskTotalH * flyS + cellHeight * 2;
-          minRow = Math.max(0, Math.floor((flyCY - halfH) / cellHeight));
-          maxRow = Math.min(gridRows - 1, Math.ceil((flyCY + halfH) / cellHeight));
-          minCol = Math.max(0, Math.floor((flyCX - halfW) / cellWidth));
-          maxCol = Math.min(gridCols - 1, Math.ceil((flyCX + halfW) / cellWidth));
-        }
-
-        const sampleX0 = ((minCol + 0.5) * cellWidth - flyCX) * invFlyS + maskCX;
-        const sampleStepX = cellWidth * invFlyS;
-
-        for (let row = minRow; row <= maxRow; row += 1) {
-          const baseY = row * cellHeight;
-          const flatRow = row * gridCols;
-          let maskRow = -1;
-          if (!staticMask && maskPixels) {
-            const sampleY = ((row + .5) * cellHeight - flyCY) * invFlyS + maskCY;
-            if (sampleY >= -.5 && sampleY < viewHeight - .5) maskRow = (sampleY + .5) | 0;
-          }
-          const maskRowOffset = maskRow * viewWidth;
-          let sampleX = sampleX0;
-
-          for (let col = minCol; col <= maxCol; col += 1, sampleX += sampleStepX) {
-            const flat = flatRow + col;
-            let isWord = false;
-            if (staticMask) {
-              isWord = wordCells[flat] === 1;
-            } else if (maskPixels && maskRow >= 0 && sampleX >= -.5 && sampleX < viewWidth - .5) {
-              const maskCol = (sampleX + .5) | 0;
-              isWord = maskPixels[(maskRowOffset + maskCol) * 4 + 3] > 100;
-            }
-            if (!isWord) continue;
-            const atlasIndex = cachedWordIdx[flat];
-            if (atlasIndex < 0) continue;
-            fluidCtx.drawImage(
-              atlasWord,
-              atlasOffsets[atlasIndex], 0, srcAtlasW, srcAtlasH,
-              col * cellWidth - 1, baseY, atlasCellWidth, cellHeight
-            );
-          }
-        }
+        const dstX = flyCX + (wordBoxX - maskCX) * flyS;
+        const dstY = flyCY + (wordBoxY - maskCY) * flyS;
+        fluidCtx.drawImage(wordSnapshot, dstX, dstY, wordBoxW * flyS, wordBoxH * flyS);
       }
       fluidCtx.globalAlpha = 1;
 
       // 3. Desktop-only subtle overprint across the 5 foreground display words.
       if (overprint && overprintCtx && overprintFade > 0) {
+        const srcAtlasH = cellHeight * dpr;
+        const srcAtlasW = atlasCellWidth * dpr;
         const wordBounds: { left: number; right: number; top: number; bottom: number; opacity: number }[] = [];
         for (let i = 0; i < foregroundWords.length; i += 1) {
           const base = wordBases[i];

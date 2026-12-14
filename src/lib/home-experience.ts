@@ -72,8 +72,9 @@ const gridBatches: { geometry: MultiLineString; alpha: number }[] = [];
   });
 }
 
-// Offscreen sprite for the globe during its scroll-driven rise (enter < 1):
-// avoids running d3-geo spherical clipping and polygon projection on every scroll frame.
+// Offscreen sprite rasterized at the exact settled radius so both the
+// scroll-driven rise and resting auto-rotation blit in 1 GPU drawImage call
+// with zero d3-geo projection cost during scroll.
 const globeSprite = document.createElement("canvas");
 const globeSpriteCtx = globeSprite.getContext("2d");
 const spritePath = geoPath(mapProjection, globeSpriteCtx);
@@ -82,11 +83,18 @@ let spriteR = 0;
 let spriteDim = 0;
 let lastSpriteKey = "";
 
+function settledGlobeRadius(w: number, h: number) {
+  const mobile = w < 600, compact = w < 1100;
+  const endR = Math.min(w * (mobile ? .44 : compact ? .265 : .26), h * (mobile ? .245 : compact ? .32 : .365));
+  return w < 600 && motion.matches ? endR * .84 : endR;
+}
+
 function renderGlobeSprite(targetR: number) {
   if (!globeSpriteCtx || targetR < 1) return false;
-  const nextSpriteR = Math.round(Math.min(Math.max(targetR * 1.35, 180), 460));
+  const nextSpriteR = Math.max(60, Math.round(targetR));
   const nextSpriteDim = (nextSpriteR + SPRITE_PAD) * 2;
-  const spriteKey = `${nextSpriteR}:${ratio}:${longitude.toFixed(2)}:${tilt.toFixed(4)}:${land ? 1 : 0}`;
+  const lonBucket = (Math.round(longitude * 6) / 6).toFixed(2);
+  const spriteKey = `${nextSpriteR}:${ratio}:${lonBucket}:${tilt.toFixed(4)}:${land ? 1 : 0}`;
   if (spriteKey === lastSpriteKey) return true;
   lastSpriteKey = spriteKey;
   spriteR = nextSpriteR;
@@ -145,7 +153,6 @@ let globeCleared = false;
 let lastGlobeKey = "";
 let lastScrollAt = -Infinity;
 let cachedEarthRect: DOMRect | null = null;
-let lastCanvasPaint = -Infinity;
 let lastGeometry = "";
 const copyControls = [...copy.querySelectorAll<HTMLElement>("a,button")];
 let lastCopyPointer = "";
@@ -173,6 +180,7 @@ function resize() {
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
     canvas.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
+  renderGlobeSprite(settledGlobeRadius(width, height));
   heroField.resize(); document.documentElement.classList.add("has-field"); dirty = true; start();
 }
 
@@ -180,10 +188,9 @@ function globeGeometry() {
   // Start rising only after the hero character field finishes exiting (progress 0.36)
   // so both heavy canvases never contend for main-thread CPU in the same frame.
   const enter = motion.matches ? 1 : range(progress, .34, .84);
-  const mobile = width < 600, compact = width < 1100;
-  const endR = Math.min(width * (mobile ? .44 : compact ? .265 : .26), height * (mobile ? .245 : compact ? .32 : .365));
-  const centerY = mobile ? (motion.matches ? .49 : .475) : compact ? .47 : .485;
-  const settledR = width < 600 && motion.matches ? endR * .84 : endR;
+  const mobile = width < 600;
+  const settledR = settledGlobeRadius(width, height);
+  const centerY = mobile ? (motion.matches ? .49 : .475) : width < 1100 ? .47 : .485;
   const radius = settledR + (Math.min(width * .85, height * .94) - settledR) * (1 - enter);
   return {r:radius, settledR, x:width / 2, y:height * centerY + (1 - enter) * height * 1.3, enter};
 }
@@ -208,7 +215,7 @@ function drawGlobe() {
     return;
   }
   const activeInteraction = drag || focusTarget !== null || Math.abs(velocityLon) > 0.01;
-  const lonKey = activeInteraction ? longitude.toFixed(2) : (Math.round(longitude * 6.5) / 6.5).toFixed(2);
+  const lonKey = activeInteraction ? longitude.toFixed(2) : (Math.round(longitude * 6) / 6).toFixed(2);
   const globeKey = `${lonKey}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${enter.toFixed(3)}:${land ? 1 : 0}`;
   if (globeKey === lastGlobeKey) return;
   lastGlobeKey = globeKey;
@@ -220,7 +227,7 @@ function drawGlobe() {
   };
   const enterAlpha = range(enter, 0, .25);
 
-  if (enter < 1 && renderGlobeSprite(settledR)) {
+  if (!activeInteraction && renderGlobeSprite(settledR)) {
     const scale = r / spriteR;
     const drawSize = spriteDim * scale;
     globe.save();
@@ -341,24 +348,17 @@ function updateScene() {
 function frame(now: number) {
   raf = 0;
   if (!visible || document.hidden || (!dirty && motion.matches && !focusTarget)) return;
-  const isCompact = compactRendering.matches;
   const elapsed = Math.min(50, now - (previous || now));
   previous = now;
-  // Keep lightweight DOM scroll transforms locked to every display frame,
-  // while capping heavy 2D canvas redraws on mobile so touch scrolling stays smooth.
+  // Both heroField.draw() and drawGlobe() composite pre-rendered offscreen snapshots
+  // in 1-2 GPU drawImage calls (~0.3ms), so run them on every display frame without
+  // artificial 24fps frame-skipping judder.
   if (sceneDirty) {
     updateScene();
     cachedEarthRect = hover ? earth.getBoundingClientRect() : null;
     sceneDirty = false;
   }
   const activelyScrolling = now - lastScrollAt < 140;
-  const canvasInterval = isCompact ? 1000 / 30 - 1 : 1000 / 60 - 1;
-  const canPaintCanvas = drag || focusTarget !== null || (now - lastCanvasPaint >= canvasInterval);
-  if (!canPaintCanvas) {
-    if (!motion.matches || focusTarget || dirty) start();
-    return;
-  }
-  lastCanvasPaint = now;
   const earthRect = hover ? (cachedEarthRect ?? (cachedEarthRect = earth.getBoundingClientRect())) : null;
   const cursor = drag ? "grabbing" : "grab";
   if (globeInput.style.cursor !== cursor) globeInput.style.cursor = cursor;
@@ -373,8 +373,7 @@ function frame(now: number) {
     tilt = clamp(tilt + vertical.distance, -1.2, 1.2);
     velocityLon = Math.abs(horizontal.velocity) < .0001 ? 0 : horizontal.velocity;
     velocityTilt = Math.abs(vertical.velocity) < .000001 || Math.abs(tilt) >= 1.2 ? 0 : vertical.velocity;
-    const activelyScrollingMobile = isCompact && activelyScrolling;
-    if (!paused && gallery.hidden && !activelyScrollingMobile) longitude += elapsed * .0025 * autoDirection;
+    if (!paused && gallery.hidden && !activelyScrolling) longitude += elapsed * .0025 * autoDirection;
   }
   heroField.draw(now, fieldExit, motion.matches, activelyScrolling);
   drawGlobe();
@@ -383,7 +382,7 @@ function frame(now: number) {
   if (!motion.matches || focusTarget) start();
 }
 function start() { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); }
-function stop() { cancelAnimationFrame(raf); raf = 0; previous = 0; lastCanvasPaint = -Infinity; }
+function stop() { cancelAnimationFrame(raf); raf = 0; previous = 0; }
 
 globeInput.style.touchAction = "pan-y";
 function coordinatesAt(clientX: number, clientY: number) {
@@ -492,6 +491,7 @@ fetch("/data/countries.json").then(r => {if (!r.ok) throw new Error("Map unavail
   };
   lastGlobeKey = "";
   lastSpriteKey = "";
+  renderGlobeSprite(settledGlobeRadius(width, height));
   dirty = true; start();
 }).catch(() => { mapStatus.hidden = false; mapStatus.textContent = "Map outlines could not load. Showing the coordinate grid."; });
 

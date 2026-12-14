@@ -111,21 +111,26 @@ if (navigation && menu) {
         wordToggle.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
         wordToggle.style.opacity = alpha;
       }
+      identity.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
+      identity.style.opacity = alpha;
       links.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
       links.style.opacity = alpha;
       // Reveal the floating circular button right as the globe arc starts rising into view.
-      condensed = progress >= 0.52;
+      condensed = progress >= 0.42;
     } else {
       if (wordToggle) {
         wordToggle.style.transform = "";
         wordToggle.style.opacity = "";
       }
+      identity.style.transform = "";
+      identity.style.opacity = "";
       links.style.transform = "";
       links.style.opacity = "";
       const threshold = isMobile ? Math.max(240, Math.round(innerHeight * 0.34)) : 180;
       condensed = scrollY > threshold;
     }
 
+    if (condensed) { identity.style.transform = ""; identity.style.opacity = ""; }
     navigation.classList.toggle("is-condensed", condensed);
     navigation.classList.toggle("is-dark", !!footer && footerNear && footer.getBoundingClientRect().top < 65);
     links.inert = condensed || isMobile;

@@ -15,7 +15,7 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
 <header class:list={["site-navigation", { "is-home": home }]} data-site-navigation>
   <a class="site-identity" href="/" aria-label="rebornnight home">
     <img src="/rebornnight-avatar.png" alt="" width="36" height="36" />
-    <span class="site-identity-name" data-identity-name={home || undefined}>rebornnight<span class="site-identity-dot">.</span></span>
+    <span class="site-identity-name" data-identity-name={home || undefined}>rebornnight<span class="site-identity-dot">.</span></span><span class="site-identity-code" data-preserve-language>© Code by rebornnight</span>
   </a>
   <nav class="site-nav-links" aria-label="Main navigation">
     {nav.map(item => <a href={item.href} aria-current={active(item.href) ? "page" : undefined}>{item.label}</a>)}
@@ -135,4 +135,14 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
   }
   @media (prefers-reduced-motion: reduce) { .site-navigation *, .site-menu, .site-menu * { animation: none !important; transition: none !important; } }
   :global(html[data-reduced]) :is(.site-navigation *, .site-menu, .site-menu *) { animation: none !important; transition: none !important; }
+
+  /* Homepage opening state: white "© Code by rebornnight" + white Menu over
+     the portrait, swapping back to avatar/name once condensed. */
+  .site-identity-code { display: none; }
+  .site-navigation.is-home:not(.is-condensed) .site-identity-code { display: block; color: #fdfdfd; font: 400 16px/1.2 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; white-space: nowrap; }
+  .site-navigation.is-home:not(.is-condensed) .site-identity img,
+  .site-navigation.is-home:not(.is-condensed) .site-identity-name { display: none; }
+  .site-navigation.is-home:not(.is-condensed) .site-menu-word { color: #fdfdfd; }
+  .site-navigation.is-home:not(.is-condensed) .site-nav-links a { color: #fdfdfd; }
+  .site-navigation.is-home:not(.is-condensed) .language-switch { color: #fdfdfd; }
 </style>

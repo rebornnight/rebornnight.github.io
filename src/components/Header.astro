@@ -118,11 +118,15 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
     .site-navigation.is-dark .site-menu-toggle { border-color: transparent; }
     .site-menu-toggle span { width: 18px; }
     .site-menu { --menu-curve-width: 28vw; }
-    .site-menu-panel { width: 100%; }
-    .site-menu-inner { padding: clamp(136px, 19vh, 176px) 28px 34px; }
-    .site-menu-scrim { background: #1c1d20; }
+    .site-menu-panel { width: 100%; background: #111214; }
+    .site-menu-curve i { background: #111214; }
+    .site-menu-inner { padding: clamp(104px, 15vh, 128px) 36px 44px; }
+    .site-menu-scrim { background: #111214; }
+    .site-menu nav { padding-top: 26px; }
     .site-menu.is-visible nav a { transition-delay: calc(.08s + var(--menu-index) * .03s), 0s, 0s; }
-    .site-menu nav a { font-size: clamp(42px, 11vw, 52px); }
+    .site-menu nav a { justify-content: flex-start; font-size: clamp(36px, 10vw, 44px); line-height: 1.42; }
+    .site-menu nav a[aria-current]::after { position: absolute; left: -24px; top: 50%; width: 8px; height: 8px; background: var(--accent); transform: translateY(-50%); }
+    .site-menu-bottom { padding-top: 0; border-top: 0; }
     .site-menu-close { top: 6px; right: calc(6% + 2px); width: 56px; height: 56px; background: var(--accent); border-color: transparent; }
     .site-menu-close span { width: 18px; }
     .site-menu-socials { gap: 18px; }

@@ -1,6 +1,6 @@
 // Post-build image compression: runs after `astro build` so the deployed
 // artifact ships smaller images without changing the source assets.
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import sharp from 'sharp';
@@ -64,6 +64,45 @@ for (const name of ['kosx-logo-black.png', 'kosx-logo-white.png']) {
     before += original;
     after += data.length;
   }
+}
+
+// About-page JPEGs bypassed the WebP pass above (the introduction photo is
+// 3235px / 1.8MB). Emit resized WebP copies, rewrite references, drop the
+// originals from the deployed artifact.
+for (const [rel, maxWidth] of [
+  ['images/kosx-introduction-original.jpg', 1600],
+  ['images/kosx-field-note.jpg', 1200]
+]) {
+  const jpg = path.join(DIST, rel);
+  const webpRel = rel.replace(/\.jpg$/, '.webp');
+  const webp = path.join(DIST, webpRel);
+  const original = (await stat(jpg)).size;
+  await sharp(jpg).resize({ width: maxWidth, withoutEnlargement: true })
+    .webp({ quality: 75, effort: 6 }).toFile(webp);
+  before += original;
+  after += (await stat(webp)).size;
+  for await (const file of walk(DIST)) {
+    if (!/\.(html|js|css)$/.test(file)) continue;
+    const text = await readFile(file, 'utf8');
+    if (text.includes('/' + rel)) {
+      await writeFile(file, text.replaceAll('/' + rel, '/' + webpRel));
+    }
+  }
+  await rm(jpg);
+}
+
+// The avatar PNG is only a build-time source for the WebP above; every
+// reference has been rewritten, so do not ship the 207KB original.
+await rm(avatarPng, { force: true });
+
+// Unreferenced assets that still sit in public/ (a 1.5MB preview video and a
+// transparent avatar PNG nothing links to): keep them out of the deployed
+// artifact until they are removed from the repository.
+for (const rel of [
+  'media/writing/voidtype-preview.mp4',
+  'ansyn-avatar-transparent.png'
+]) {
+  await rm(path.join(DIST, rel), { force: true });
 }
 
 process.stdout.write(

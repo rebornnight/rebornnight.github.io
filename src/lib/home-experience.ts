@@ -156,6 +156,8 @@ let cachedEarthRect: DOMRect | null = null;
 let lastGeometry = "";
 const copyControls = [...copy.querySelectorAll<HTMLElement>("a,button")];
 let lastCopyPointer = "";
+let lastOpeningY = 0;
+let lastGlobeInputBox = "";
 const pinShown = pins.map(() => null as boolean | null);
 const pinCoords = pins.map(() => ({ x: NaN, y: NaN }));
 
@@ -185,7 +187,7 @@ function resize() {
 }
 
 function globeGeometry() {
-  const enter = motion.matches ? 1 : riseEase((progress - .22) / .78);
+  const enter = motion.matches ? 1 : riseEase((progress - .04) / .96);
   const mobile = width < 600;
   const settledR = settledGlobeRadius(width, height);
   const centerY = mobile ? (motion.matches ? .49 : .475) : width < 1100 ? .47 : .485;
@@ -314,12 +316,18 @@ function updateScene() {
   progress = motion.matches ? 1 : clamp(-journey.getBoundingClientRect().top / (journey.offsetHeight - stage.offsetHeight));
   // Dennis-style opening: the portrait panel slides up and away as the
   // globe rises beneath it; the brand name fades in as the panel leaves.
-  const openingLeave = motion.matches ? 0 : range(progress, 0, .42);
-  opening.style.transform = openingLeave ? `translate3d(0, ${-openingLeave * 100}%, 0)` : "";
-  opening.style.visibility = openingLeave >= 1 ? "hidden" : "";
-  identityName.style.opacity = String(motion.matches ? 1 : range(progress, .26, .42));
+  const openingLeave = motion.matches ? 0 : range(progress, 0, .55);
+  const openingY = Math.round(-openingLeave * height);
+  if (openingY !== lastOpeningY) {
+    lastOpeningY = openingY;
+    opening.style.transform = openingY ? `translate3d(0, ${openingY}px, 0)` : "";
+    opening.style.visibility = openingLeave >= 1 ? "hidden" : "";
+  }
+  const identityOpacity = String(motion.matches ? 1 : range(progress, .3, .5));
+  if (identityName.style.opacity !== identityOpacity) identityName.style.opacity = identityOpacity;
   const worldOpacity = motion.matches ? 1 : range(progress, .44, .88);
-  copy.style.opacity = String(worldOpacity);
+  const copyOpacity = String(worldOpacity);
+  if (copy.style.opacity !== copyOpacity) copy.style.opacity = copyOpacity;
   copy.style.pointerEvents = "none";
   copy.inert = worldOpacity < .9;
   // Only controls intercept pointers; the middle remains a draggable globe.
@@ -327,10 +335,14 @@ function updateScene() {
   if (copyPointer !== lastCopyPointer) { lastCopyPointer = copyPointer; copyControls.forEach(e => e.style.pointerEvents = copyPointer); }
   // Enable the visible globe as it settles, independently of the later copy fade.
   const bounds = globeGeometry(), globeReady = bounds.enter > .9;
-  globeInput.style.left = `${bounds.x-bounds.r}px`;
-  globeInput.style.top = `${canvasTop+bounds.y-bounds.r}px`;
-  globeInput.style.width = `${bounds.r*2}px`;
-  globeInput.style.height = `${bounds.r*2}px`;
+  const globeInputBox = `${Math.round(bounds.x-bounds.r)}:${Math.round(canvasTop+bounds.y-bounds.r)}:${Math.round(bounds.r*2)}`;
+  if (globeInputBox !== lastGlobeInputBox) {
+    lastGlobeInputBox = globeInputBox;
+    globeInput.style.left = `${bounds.x-bounds.r}px`;
+    globeInput.style.top = `${canvasTop+bounds.y-bounds.r}px`;
+    globeInput.style.width = `${bounds.r*2}px`;
+    globeInput.style.height = `${bounds.r*2}px`;
+  }
   globeInput.style.pointerEvents = globeReady ? "auto" : "none";
   globeInput.tabIndex = globeReady ? 0 : -1;
 }
@@ -346,6 +358,7 @@ function frame(now: number) {
     sceneDirty = false;
   }
   const activelyScrolling = now - lastScrollAt < 180;
+  if (opening.classList.contains("is-scrolling") !== activelyScrolling) opening.classList.toggle("is-scrolling", activelyScrolling);
   const earthRect = hover ? (cachedEarthRect ?? (cachedEarthRect = earth.getBoundingClientRect())) : null;
   const cursor = drag ? "grabbing" : "grab";
   if (globeInput.style.cursor !== cursor) globeInput.style.cursor = cursor;

@@ -66,7 +66,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       return 32 * (n0 + n1 + n2 + n3);
     };
 
-    // —— 跳动文字场 ——
+    // —— 跳动文字场（参考 2xA Studio 首页）——
     const MASK_WORD = "rebornnight";
     const FLUID_TEXT = "proof motion signal build system ".repeat(8);
 
@@ -80,7 +80,13 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     const FREQ = .01;         // 噪声空间频率（每格），与 2xa 一致
     const TIME_SCALE = 1e-4;  // 噪声时间流速，与 2xa 一致
     const COLOR_FIELD = "#bdbdbd";  // Slightly darker than the designer’s #cbcbcb field.
-    const COLOR_WORD = "#1a1a1a";   // "Ansyn" 轮廓内（深，近黑但仍是跳动的字）
+    const COLOR_WORD = "#1a1a1a";   // 轮廓内（深，近黑但仍是跳动的字）
+
+    // Offscreen snapshot of the background 4-column paragraph characters so
+    // scroll frames composite the entire paragraph layer in 1 drawImage call
+    // instead of issuing ~2,000 individual drawImage calls every frame.
+    const paraSnapshot = document.createElement("canvas");
+    const paraSnapshotCtx = paraSnapshot.getContext("2d");
 
     let viewWidth = 0;
     let viewHeight = 0;
@@ -92,9 +98,13 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     let gridIdx = new Int16Array(0);
     let paraCells = new Uint8Array(0);
     let wordCells = new Uint8Array(0);
+    let cachedWordIdx = new Int16Array(0);
+    let cachedParaIdx = new Int16Array(0);
     let maskPixels: Uint8ClampedArray | null = null;
     let maskCX = 0;
     let maskCY = 0;
+    let maskTotalW = 0;
+    let maskTotalH = 0;
     let flyScale = 1;
     let flyTargetX = 0;
     let flyTargetYBase = 0;
@@ -103,14 +113,12 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     let atlasCellWidth = 0;
     let atlasOffsets = new Float32Array(0);
     let charToIndex = new Map<string, number>();
-    let wordQueue = new Int32Array(0);
     let wasCleared = false;
-    let overprintCleared = false;
+    let overprintHidden = false;
     let overprintCount = -1;
-    let frozenTime = 0;
-    // Word boxes relative to the hero, without their scroll translate. The only
-    // per-frame movement is the inline translate3d set by home-experience, so
-    // the live box is base + that offset — no layout read is needed per frame.
+    let lastNoisePaint = -Infinity;
+    let lastDrawnExit = -1;
+    let paraSnapshotValid = false;
     let wordBases: { left: number; right: number; top: number; bottom: number }[] = [];
     const translateYOf = (word: HTMLElement) => {
       const match = /translate3d\(\s*[^,]+,\s*(-?[\d.e+-]+)px/.exec(word.style.transform);
@@ -138,22 +146,36 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       viewWidth = fluidHero.clientWidth;
       viewHeight = fluidHero.clientHeight;
       if (viewWidth < 2 || viewHeight < 2) return;
-      dpr = Math.min(window.devicePixelRatio || 1, viewWidth < 700 ? 1.25 : 1.5);
-      const fontSize = viewWidth < 700 ? 11 : 13;
+      const isCompact = viewWidth < 700;
+      dpr = Math.min(window.devicePixelRatio || 1, isCompact ? 1.25 : 1.5);
+      const fontSize = isCompact ? 11 : 13;
       const font = `400 ${fontSize}px "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
 
       fluidCanvas.width = Math.round(viewWidth * dpr);
       fluidCanvas.height = Math.round(viewHeight * dpr);
       fluidCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      paraSnapshot.width = fluidCanvas.width;
+      paraSnapshot.height = fluidCanvas.height;
+      paraSnapshotCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+
       if (overprint && overprintCtx) {
-        overprint.width = fluidCanvas.width; overprint.height = fluidCanvas.height;
-        overprintCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (isCompact) {
+          overprint.style.display = "none";
+          overprintHidden = true;
+        } else {
+          overprint.style.display = "";
+          overprintHidden = false;
+          overprint.width = fluidCanvas.width;
+          overprint.height = fluidCanvas.height;
+          overprintCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
       }
       fluidCtx.font = font;
       cellWidth = fluidCtx.measureText("M").width;
       cellHeight = Math.round(fontSize * 1.45);
-      gridCols = Math.ceil(viewWidth / cellWidth) + 4;
-      gridRows = Math.ceil(viewHeight / cellHeight) + 2;
+      gridCols = Math.ceil(viewWidth / cellWidth) + 2;
+      gridRows = Math.ceil(viewHeight / cellHeight) + 1;
 
       // 掩码：离屏逐字母画出巨大的 "rebornnight"（每个字母轻微错位、倾斜，排版不那么规整），
       // 轮廓内的格子用深色字 + 更慢的跳动，名字从字场中显出
@@ -191,19 +213,20 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       maskPixels = maskData;
       maskCX = viewWidth / 2;
       maskCY = viewHeight / 2;
+      maskTotalW = totalWidth * 0.56;
+      maskTotalH = maskSize * 0.9;
       const brand = identityName.getBoundingClientRect();
       const canvasBounds = fluidCanvas.getBoundingClientRect();
       flyScale = brand.width / totalWidth;
       flyTargetX = brand.left - canvasBounds.left + brand.width / 2;
-      // The field animates while the stage is pinned at the viewport top.
       flyTargetYBase = brand.top + brand.height / 2;
 
       // 段落块：主体之外的小字按原站排成 4 列段落，段落之间留白；
       // 每行末尾随机缩进 0-7 格，模拟自然段落的参差右边缘
-      const paraCols = viewWidth < 700
+      const paraCols = isCompact
         ? [[.02, .48], [.52, .98]]
         : [[.005, .235], [.265, .495], [.525, .755], [.785, .995]];
-      const paraBands = viewWidth < 700
+      const paraBands = isCompact
         ? [[[.08, .30], [.37, .56], [.63, .95]], [[.08, .34], [.41, .62], [.69, .92]]]
         : [[[.15, .42], [.48, .97]], [[.15, .38], [.44, .62], [.68, .95]], [[.15, .40], [.46, .66], [.72, .93]], [[.15, .36], [.42, .70], [.76, .94]]];
       const totalCells = gridRows * gridCols;
@@ -223,7 +246,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
         });
       });
 
-      // Precompute static mask hit-map for exit === 0 to avoid per-frame mask math at rest.
+      // Precompute static mask hit-map for exit === 0.
       wordCells = new Uint8Array(totalCells);
       for (let row = 0; row < gridRows; row += 1) {
         const maskRow = Math.round((row + .5) * cellHeight);
@@ -257,6 +280,9 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
           gridIdx[i] = idx;
         }
       }
+      cachedWordIdx = new Int16Array(totalCells).fill(-1);
+      cachedParaIdx = new Int16Array(totalCells).fill(-1);
+
       atlasCellWidth = Math.ceil(cellWidth) + 2;
       atlasOffsets = new Float32Array(charToIndex.size);
       const atlasStride = atlasCellWidth * dpr;
@@ -265,9 +291,10 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       }
       atlasField = buildAtlas(font, fontSize, COLOR_FIELD);
       atlasWord = buildAtlas(font, fontSize, COLOR_WORD);
-      wordQueue = new Int32Array(totalCells * 3);
       wasCleared = false;
-      overprintCleared = false;
+      lastNoisePaint = -Infinity;
+      lastDrawnExit = -1;
+      paraSnapshotValid = false;
 
       const origin = fluidHero.getBoundingClientRect();
       wordBases = foregroundWords.map(word => {
@@ -278,182 +305,220 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       });
     };
 
+    // Recompute noise sampling at ~9Hz (matching TIME_SCALE = 1e-4) and cache
+    // both the glyph indices and the static paragraph snapshot canvas.
+    const refreshNoiseGrid = (now: number, exit: number, reduced: boolean) => {
+      if (!atlasField || !paraSnapshotCtx) return;
+      const time = reduced ? 0 : now * TIME_SCALE;
+      const halfTime = time * .5;
+      const scrollShift = exit * viewHeight * .05;
+      const calm = Math.max(0, 1 - exit);
+      const fieldStep = STEP * (.25 + .75 * calm);
+      const srcAtlasH = cellHeight * dpr;
+      const srcAtlasW = atlasCellWidth * dpr;
+
+      paraSnapshotCtx.clearRect(0, 0, viewWidth, viewHeight);
+      for (let row = 0; row < gridRows; row += 1) {
+        const baseY = row * cellHeight;
+        const noiseY = (row + scrollShift) * FREQ;
+        const flatRow = row * gridCols;
+        for (let col = 0; col < gridCols; col += 1) {
+          const flat = flatRow + col;
+          const selfIdx = gridIdx[flat];
+          if (selfIdx < 0) {
+            cachedWordIdx[flat] = -1;
+            cachedParaIdx[flat] = -1;
+            continue;
+          }
+          const angle = Math.PI * 2 * noise3(col * FREQ, noiseY, halfTime);
+          const wCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(angle))));
+          const wRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(angle))));
+          const wIdx = gridIdx[wRow * gridCols + wCol];
+          cachedWordIdx[flat] = wIdx >= 0 ? wIdx : selfIdx;
+
+          if (paraCells[flat] === 1) {
+            const pAngle = Math.PI * 2 * noise3(col * FREQ, noiseY, time);
+            const pCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(pAngle) * fieldStep)));
+            const pRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(pAngle) * fieldStep)));
+            const pFlat = pRow * gridCols + pCol;
+            const pIdx = paraCells[pFlat] === 1 ? gridIdx[pFlat] : -1;
+            cachedParaIdx[flat] = pIdx;
+            if (pIdx >= 0) {
+              paraSnapshotCtx.drawImage(
+                atlasField,
+                atlasOffsets[pIdx], 0, srcAtlasW, srcAtlasH,
+                col * cellWidth - 1, baseY, atlasCellWidth, cellHeight
+              );
+            }
+          } else {
+            cachedParaIdx[flat] = -1;
+          }
+        }
+      }
+      paraSnapshotValid = true;
+    };
+
     const draw = (now: number, exit: number, reduced: boolean, freezeNoise = false) => {
       if (!fluidCtx || !atlasField || !atlasWord) return;
       if (exit >= 1 && !reduced) {
         if (!wasCleared) {
           fluidCtx.clearRect(0, 0, viewWidth, viewHeight);
-          if (!overprintCleared) {
+          if (overprint && !overprintHidden) {
             overprintCtx?.clearRect(0, 0, viewWidth, viewHeight);
-            overprintCleared = true;
+            overprint.style.display = "none";
+            overprintHidden = true;
           }
           wasCleared = true;
+          lastDrawnExit = 1;
         }
         return;
       }
       wasCleared = false;
+
+      // TIME_SCALE = 1e-4 updates visible glyphs roughly 8-9 times per second.
+      // Skip redundant 30-60Hz canvas redraws when neither noise nor scroll changed.
+      const noiseDue = !paraSnapshotValid || (!reduced && !freezeNoise && now - lastNoisePaint >= 115);
+      const exitChanged = Math.abs(exit - lastDrawnExit) > 0.0005;
+      if (!noiseDue && !exitChanged) return;
+
+      if (noiseDue) {
+        lastNoisePaint = now;
+        refreshNoiseGrid(now, exit, reduced);
+      }
+      lastDrawnExit = exit;
+
       fluidCtx.clearRect(0, 0, viewWidth, viewHeight);
-      // Only a few of the existing field characters cross the large words.
-      // Follow the scroll exit exactly from cached boxes plus the current translate.
-      const isCompactView = viewWidth < 700;
-      const overprintFade = reduced || (isCompactView && exit > 0.04) ? 0 : Math.max(0, 1 - exit * 3);
-      if (overprintCtx) {
+
+      const isCompact = viewWidth < 700;
+      const overprintFade = reduced || isCompact ? 0 : Math.max(0, 1 - exit * 3);
+      if (overprint && overprintCtx) {
         if (overprintFade > 0) {
+          if (overprintHidden) {
+            overprint.style.display = "";
+            overprintHidden = false;
+          }
           overprintCtx.clearRect(0, 0, viewWidth, viewHeight);
-          overprintCleared = false;
-        } else if (!overprintCleared) {
+        } else if (!overprintHidden) {
           overprintCtx.clearRect(0, 0, viewWidth, viewHeight);
-          overprintCleared = true;
+          overprint.style.display = "none";
+          overprintHidden = true;
         }
       }
-      const wordBounds: { left: number; right: number; top: number; bottom: number; opacity: number }[] = [];
-      let ovMinY = Infinity, ovMaxY = -Infinity;
-      if (overprintCtx && overprintFade > 0) {
-        for (let i = 0; i < foregroundWords.length; i += 1) {
-          const base = wordBases[i];
-          if (!base) continue;
-          const word = foregroundWords[i];
-          const shift = translateYOf(word);
-          const top = base.top + shift;
-          const bottom = base.bottom + shift;
-          if (top < ovMinY) ovMinY = top;
-          if (bottom > ovMaxY) ovMaxY = bottom;
-          wordBounds.push({
-            left: base.left, right: base.right, top, bottom,
-            opacity: Number(word.style.opacity || 1)
-          });
-        }
-      }
-      let overprinted = 0;
-      if (reduced) {
-        frozenTime = 0;
-      } else if (!freezeNoise || exit === 0) {
-        frozenTime = now * TIME_SCALE;
-      }
-      const time = frozenTime;
-      const halfTime = time * .5;
-      // 与原站一致：滚动把噪声场垂直推移，跳动图案随滚动流动
-      const scrollShift = exit * viewHeight * .05;
-      // 滚动觉醒梯度：往下滑字场逐渐「冷静」（原站 threshold 思路）
-      const calm = Math.max(0, 1 - exit);
-      const fieldStep = STEP * (.25 + .75 * calm);
-      // 品牌字飞行：滚动一整屏，整幅掩码向左上角品牌位缩放平移；
-      // 飞行途中字场压暗，让字母成为唯一焦点；到位后粒子淡出、DOM 标识淡入
+
       const fly = exit;
       const flyEase = fly < .5 ? 4 * fly * fly * fly : 1 - Math.pow(-2 * fly + 2, 3) / 2;
       const flyS = 1 + (flyScale - 1) * flyEase;
       const invFlyS = 1 / flyS;
       const flyCX = maskCX + (flyTargetX - maskCX) * flyEase;
-      // 目标点跟踪视口左上角（hero 随滚动上移，品牌位在屏幕中的位置 = hero 坐标 scrollY + 顶栏高）
       const flyCY = maskCY + (flyTargetYBase - maskCY) * flyEase;
       const wordAlpha = fly < .9 ? 1 : Math.max(0, 1 - (fly - .9) / .1);
       const paraAlpha = 1 - flyEase;
       const staticMask = exit === 0;
       const srcAtlasH = cellHeight * dpr;
       const srcAtlasW = atlasCellWidth * dpr;
-      const drawPara = paraAlpha > 0.002;
-      const drawWord = wordAlpha > 0.002;
-      const checkOverprint = wordBounds.length > 0;
-      const sampleX0 = (0.5 * cellWidth - flyCX) * invFlyS + maskCX;
-      const sampleStepX = cellWidth * invFlyS;
-      let wordQueueLen = 0;
 
-      if (drawPara) fluidCtx.globalAlpha = paraAlpha;
-
-      for (let row = 0; row < gridRows; row += 1) {
-        const baseY = row * cellHeight;
-        const noiseY = (row + scrollShift) * FREQ;
-        const flatRow = row * gridCols;
-        const rowInOverprint = checkOverprint && (baseY + cellHeight * .5) >= ovMinY && (baseY + cellHeight * .5) <= ovMaxY;
-        let maskRow = -1;
-        if (!staticMask && maskPixels) {
-          const sampleY = ((row + .5) * cellHeight - flyCY) * invFlyS + maskCY;
-          if (sampleY >= -.5 && sampleY < viewHeight - .5) maskRow = (sampleY + .5) | 0;
-        }
-        const maskRowOffset = maskRow * viewWidth;
-        let sampleX = sampleX0;
-
-        for (let col = 0; col < gridCols; col += 1, sampleX += sampleStepX) {
-          const flat = flatRow + col;
-          let isWord = false;
-          if (staticMask) {
-            isWord = wordCells[flat] === 1;
-          } else if (maskPixels && maskRow >= 0 && sampleX >= -.5 && sampleX < viewWidth - .5) {
-            const maskCol = (sampleX + .5) | 0;
-            isWord = maskPixels[(maskRowOffset + maskCol) * 4 + 3] > 100;
-          }
-          const isPara = !isWord && paraCells[flat] === 1;
-          if (!isWord && !isPara) continue;
-
-          let atlasIndex = -1;
-          if (isWord) {
-            if (!drawWord && !rowInOverprint) continue;
-            // 字母区：只和相邻格偶尔换字，取到空格就用回自己的字符
-            const angle = Math.PI * 2 * noise3(col * FREQ, noiseY, halfTime);
-            const srcCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(angle))));
-            const srcRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(angle))));
-            atlasIndex = gridIdx[srcRow * gridCols + srcCol];
-            if (atlasIndex < 0) atlasIndex = gridIdx[flat];
-            if (atlasIndex < 0) continue;
-            if (drawWord) {
-              wordQueue[wordQueueLen++] = col;
-              wordQueue[wordQueueLen++] = row;
-              wordQueue[wordQueueLen++] = atlasIndex;
-            }
-          } else {
-            if (!drawPara && !rowInOverprint) continue;
-            const angle = Math.PI * 2 * noise3(col * FREQ, noiseY, time);
-            const srcCol = Math.min(gridCols - 1, Math.max(0, col + Math.round(Math.cos(angle) * fieldStep)));
-            const srcRow = Math.min(gridRows - 1, Math.max(0, row + Math.round(Math.sin(angle) * fieldStep)));
-            const srcFlat = srcRow * gridCols + srcCol;
-            // 段落区只从段落内的格子取字，取到空白这一帧就消失（保持忽隐忽现的跳感）
-            if (paraCells[srcFlat] === 0) continue;
-            atlasIndex = gridIdx[srcFlat];
-            if (atlasIndex < 0) continue;
-            if (drawPara) {
-              fluidCtx.drawImage(
-                atlasField,
-                atlasOffsets[atlasIndex], 0, srcAtlasW, srcAtlasH,
-                col * cellWidth - 1, baseY, atlasCellWidth, cellHeight
-              );
-            }
-          }
-
-          if (rowInOverprint && overprintCtx && ((col * 73 + row * 139) % 100) * .01 < OVERPRINT_DENSITY) {
-            const x = col * cellWidth, y = baseY + cellHeight * .5;
-            for (let w = 0; w < wordBounds.length; w += 1) {
-              const bounds = wordBounds[w];
-              if (x >= bounds.left && x + cellWidth <= bounds.right && y >= bounds.top && y <= bounds.bottom) {
-                overprintCtx.globalAlpha = OVERPRINT_OPACITY * overprintFade * bounds.opacity;
-                overprintCtx.drawImage(atlasField,
-                  atlasOffsets[atlasIndex], 0, srcAtlasW, srcAtlasH,
-                  x - 1, baseY, atlasCellWidth, cellHeight);
-                overprinted++;
-                break;
-              }
-            }
-          }
-        }
+      // 1. Composite the entire paragraph character layer in a single GPU draw call.
+      if (paraAlpha > 0.002 && paraSnapshotValid) {
+        fluidCtx.globalAlpha = paraAlpha;
+        fluidCtx.drawImage(paraSnapshot, 0, 0, viewWidth, viewHeight);
       }
 
-      if (wordQueueLen > 0) {
+      // 2. Draw only the foreground brand word characters within its bounding box.
+      if (wordAlpha > 0.002) {
         fluidCtx.globalAlpha = wordAlpha;
-        for (let i = 0; i < wordQueueLen; i += 3) {
-          const col = wordQueue[i];
-          const row = wordQueue[i + 1];
-          const atlasIndex = wordQueue[i + 2];
-          fluidCtx.drawImage(
-            atlasWord,
-            atlasOffsets[atlasIndex], 0, srcAtlasW, srcAtlasH,
-            col * cellWidth - 1, row * cellHeight, atlasCellWidth, cellHeight
-          );
+        let minRow = 0, maxRow = gridRows - 1, minCol = 0, maxCol = gridCols - 1;
+        if (!staticMask) {
+          const halfW = maskTotalW * flyS + cellWidth * 2;
+          const halfH = maskTotalH * flyS + cellHeight * 2;
+          minRow = Math.max(0, Math.floor((flyCY - halfH) / cellHeight));
+          maxRow = Math.min(gridRows - 1, Math.ceil((flyCY + halfH) / cellHeight));
+          minCol = Math.max(0, Math.floor((flyCX - halfW) / cellWidth));
+          maxCol = Math.min(gridCols - 1, Math.ceil((flyCX + halfW) / cellWidth));
+        }
+
+        const sampleX0 = ((minCol + 0.5) * cellWidth - flyCX) * invFlyS + maskCX;
+        const sampleStepX = cellWidth * invFlyS;
+
+        for (let row = minRow; row <= maxRow; row += 1) {
+          const baseY = row * cellHeight;
+          const flatRow = row * gridCols;
+          let maskRow = -1;
+          if (!staticMask && maskPixels) {
+            const sampleY = ((row + .5) * cellHeight - flyCY) * invFlyS + maskCY;
+            if (sampleY >= -.5 && sampleY < viewHeight - .5) maskRow = (sampleY + .5) | 0;
+          }
+          const maskRowOffset = maskRow * viewWidth;
+          let sampleX = sampleX0;
+
+          for (let col = minCol; col <= maxCol; col += 1, sampleX += sampleStepX) {
+            const flat = flatRow + col;
+            let isWord = false;
+            if (staticMask) {
+              isWord = wordCells[flat] === 1;
+            } else if (maskPixels && maskRow >= 0 && sampleX >= -.5 && sampleX < viewWidth - .5) {
+              const maskCol = (sampleX + .5) | 0;
+              isWord = maskPixels[(maskRowOffset + maskCol) * 4 + 3] > 100;
+            }
+            if (!isWord) continue;
+            const atlasIndex = cachedWordIdx[flat];
+            if (atlasIndex < 0) continue;
+            fluidCtx.drawImage(
+              atlasWord,
+              atlasOffsets[atlasIndex], 0, srcAtlasW, srcAtlasH,
+              col * cellWidth - 1, baseY, atlasCellWidth, cellHeight
+            );
+          }
         }
       }
       fluidCtx.globalAlpha = 1;
 
-      if (overprint && overprinted !== overprintCount) {
-        overprintCount = overprinted;
-        overprint.dataset.visibleCharacters = String(overprinted);
+      // 3. Desktop-only subtle overprint across the 5 foreground display words.
+      if (overprint && overprintCtx && overprintFade > 0) {
+        const wordBounds: { left: number; right: number; top: number; bottom: number; opacity: number }[] = [];
+        for (let i = 0; i < foregroundWords.length; i += 1) {
+          const base = wordBases[i];
+          if (!base) continue;
+          const word = foregroundWords[i];
+          const shift = translateYOf(word);
+          wordBounds.push({
+            left: base.left, right: base.right, top: base.top + shift, bottom: base.bottom + shift,
+            opacity: Number(word.style.opacity || 1)
+          });
+        }
+        let overprinted = 0;
+        for (let w = 0; w < wordBounds.length; w += 1) {
+          const bounds = wordBounds[w];
+          const r0 = Math.max(0, Math.floor(bounds.top / cellHeight));
+          const r1 = Math.min(gridRows - 1, Math.ceil(bounds.bottom / cellHeight));
+          const c0 = Math.max(0, Math.floor(bounds.left / cellWidth));
+          const c1 = Math.min(gridCols - 1, Math.ceil(bounds.right / cellWidth));
+          overprintCtx.globalAlpha = OVERPRINT_OPACITY * overprintFade * bounds.opacity;
+          for (let row = r0; row <= r1; row += 1) {
+            const baseY = row * cellHeight;
+            const y = baseY + cellHeight * .5;
+            if (y < bounds.top || y > bounds.bottom) continue;
+            const flatRow = row * gridCols;
+            for (let col = c0; col <= c1; col += 1) {
+              if (((col * 73 + row * 139) % 100) * .01 >= OVERPRINT_DENSITY) continue;
+              const x = col * cellWidth;
+              if (x < bounds.left || x + cellWidth > bounds.right) continue;
+              const flat = flatRow + col;
+              const atlasIndex = cachedParaIdx[flat] >= 0 ? cachedParaIdx[flat] : cachedWordIdx[flat];
+              if (atlasIndex < 0) continue;
+              overprintCtx.drawImage(
+                atlasField,
+                atlasOffsets[atlasIndex], 0, srcAtlasW, srcAtlasH,
+                x - 1, baseY, atlasCellWidth, cellHeight
+              );
+              overprinted++;
+            }
+          }
+        }
+        overprintCtx.globalAlpha = 1;
+        if (overprinted !== overprintCount) {
+          overprintCount = overprinted;
+          overprint.dataset.visibleCharacters = String(overprinted);
+        }
       }
     };
 

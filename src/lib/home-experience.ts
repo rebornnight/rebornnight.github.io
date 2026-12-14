@@ -207,7 +207,9 @@ function drawGlobe() {
     }
     return;
   }
-  const globeKey = `${longitude.toFixed(2)}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${enter.toFixed(3)}:${land ? 1 : 0}`;
+  const activeInteraction = drag || focusTarget !== null || Math.abs(velocityLon) > 0.01;
+  const lonKey = activeInteraction ? longitude.toFixed(2) : (Math.round(longitude * 6.5) / 6.5).toFixed(2);
+  const globeKey = `${lonKey}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${enter.toFixed(3)}:${land ? 1 : 0}`;
   if (globeKey === lastGlobeKey) return;
   lastGlobeKey = globeKey;
   globeCleared = false;
@@ -343,15 +345,14 @@ function frame(now: number) {
   const elapsed = Math.min(50, now - (previous || now));
   previous = now;
   // Keep lightweight DOM scroll transforms locked to every display frame,
-  // while capping heavy 2D canvas redraws on mobile to ~30fps so touch
-  // scrolling never drops frames.
+  // while capping heavy 2D canvas redraws on mobile so touch scrolling stays smooth.
   if (sceneDirty) {
     updateScene();
     cachedEarthRect = hover ? earth.getBoundingClientRect() : null;
     sceneDirty = false;
   }
   const activelyScrolling = now - lastScrollAt < 140;
-  const canvasInterval = isCompact ? (activelyScrolling ? 1000 / 24 - 1 : 1000 / 30 - 1) : 1000 / 60 - 1;
+  const canvasInterval = isCompact ? 1000 / 30 - 1 : 1000 / 60 - 1;
   const canPaintCanvas = drag || focusTarget !== null || (now - lastCanvasPaint >= canvasInterval);
   if (!canPaintCanvas) {
     if (!motion.matches || focusTarget || dirty) start();
@@ -587,7 +588,8 @@ document.documentElement.classList.add("motion-ready");
 resize();
 Promise.all([document.fonts.load('800 100px Poppins'),document.fonts.load('12px "Space Mono"')]).then(() => { lastGeometry = ""; resize(); }).catch(() => {dirty = true; start();});
 
-// Preserve the original seven-strip word entrance.
+// Preserve the original seven-strip word entrance, then collapse to plain text
+// once settled so scrolling does not move 35 clip-path layers.
 if (!motion.matches) {
     document.querySelectorAll<HTMLElement>(".hero-word").forEach((word) => {
       const text = word.textContent ?? "";
@@ -611,6 +613,12 @@ if (!motion.matches) {
         word.appendChild(strip);
       }
     });
+    window.setTimeout(() => {
+      document.querySelectorAll<HTMLElement>(".hero-word").forEach((word) => {
+        const sizer = word.querySelector<HTMLElement>(".sizer");
+        if (sizer?.textContent) word.textContent = sizer.textContent;
+      });
+    }, 1500);
   }
 
 document.documentElement.classList.add("js");

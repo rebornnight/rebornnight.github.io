@@ -74,8 +74,10 @@ const gridBatches: { geometry: MultiLineString; alpha: number }[] = [];
 let raf = 0, previous = 0, dirty = true, visible = true;
 let sceneDirty = true;
 let globeCleared = false;
+let lastGlobeKey = "";
+let lastScrollAt = -Infinity;
 let cachedEarthRect: DOMRect | null = null;
-let lastPaint = -Infinity;
+let lastCanvasPaint = -Infinity;
 let lastGeometry = "";
 const copyControls = [...copy.querySelectorAll<HTMLElement>("a,button")];
 let lastCopyPointer = "";
@@ -87,7 +89,7 @@ function resize() {
   const nextWidth = stage.clientWidth;
   const nextTop = earth.offsetTop;
   const nextHeight = motion.matches ? earth.clientHeight : stage.clientHeight;
-  const nextRatio = Math.min(devicePixelRatio || 1, compactRendering.matches ? 1.5 : 2);
+  const nextRatio = Math.min(devicePixelRatio || 1, compactRendering.matches ? 1.25 : 2);
   const geometry = `${nextWidth}:${nextHeight}:${nextTop}:${nextRatio}:${motion.matches}`;
   // Mobile browser chrome can fire resize without changing the stable stage.
   // Avoid reallocating every canvas and rebuilding the glyph mask in that case.
@@ -97,6 +99,7 @@ function resize() {
   sceneDirty = true;
   cachedEarthRect = null;
   globeCleared = false;
+  lastGlobeKey = "";
   for (const canvas of [earth]) {
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
     canvas.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -121,6 +124,7 @@ function drawGlobe() {
     if (!globeCleared) {
       globe.clearRect(0, 0, width, height);
       globeCleared = true;
+      lastGlobeKey = "";
       for (let i = 0; i < pins.length; i += 1) {
         if (pinShown[i] !== false) {
           pinShown[i] = false;
@@ -132,6 +136,9 @@ function drawGlobe() {
     }
     return;
   }
+  const globeKey = `${longitude.toFixed(2)}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${enter.toFixed(3)}:${land ? 1 : 0}`;
+  if (globeKey === lastGlobeKey) return;
+  lastGlobeKey = globeKey;
   globeCleared = false;
   globe.clearRect(0, 0, width, height);
   const project = (lat: number, lon: number) => {
@@ -240,20 +247,24 @@ function updateScene() {
 function frame(now: number) {
   raf = 0;
   if (!visible || document.hidden || (!dirty && motion.matches && !focusTarget)) return;
-  // Keep touch scrolling responsive while preserving the same time-based motion.
-  // Scroll/input dirtiness still paints at the next animation frame.
-  const idleInterval = compactRendering.matches ? 1000 / 30 - 1 : 1000 / 60 - 1;
-  if (!dirty && !drag && !focusTarget && !sceneDirty && now - lastPaint < idleInterval) { start(); return; }
-  lastPaint = now;
+  const isCompact = compactRendering.matches;
   const elapsed = Math.min(50, now - (previous || now));
   previous = now;
-  // Read layout before this frame's style writes, so the browser never has to
-  // recalculate layout mid-frame. Scene writes never move the earth canvas.
+  // Keep lightweight DOM scroll transforms locked to every display frame,
+  // while capping heavy 2D canvas redraws on mobile to ~30fps so touch
+  // scrolling through lower sections never drops frames.
   if (sceneDirty) {
     updateScene();
     cachedEarthRect = hover ? earth.getBoundingClientRect() : null;
     sceneDirty = false;
   }
+  const canvasInterval = isCompact ? 1000 / 30 - 1 : 1000 / 60 - 1;
+  const canPaintCanvas = drag || focusTarget !== null || (now - lastCanvasPaint >= canvasInterval);
+  if (!canPaintCanvas) {
+    if (!motion.matches || focusTarget || dirty) start();
+    return;
+  }
+  lastCanvasPaint = now;
   const earthRect = hover ? (cachedEarthRect ?? (cachedEarthRect = earth.getBoundingClientRect())) : null;
   const cursor = drag ? "grabbing" : "grab";
   if (globeInput.style.cursor !== cursor) globeInput.style.cursor = cursor;
@@ -268,13 +279,14 @@ function frame(now: number) {
     tilt = clamp(tilt + vertical.distance, -1.2, 1.2);
     velocityLon = Math.abs(horizontal.velocity) < .0001 ? 0 : horizontal.velocity;
     velocityTilt = Math.abs(vertical.velocity) < .000001 || Math.abs(tilt) >= 1.2 ? 0 : vertical.velocity;
-    if (!paused && gallery.hidden) longitude += elapsed * .0025 * autoDirection;
+    const activelyScrollingMobile = isCompact && (now - lastScrollAt < 140);
+    if (!paused && gallery.hidden && !activelyScrollingMobile) longitude += elapsed * .0025 * autoDirection;
   }
   heroField.draw(now, fieldExit, motion.matches); drawGlobe(); updateReadout(earthRect); dirty = false;
   if (!motion.matches || focusTarget) start();
 }
 function start() { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); }
-function stop() { cancelAnimationFrame(raf); raf = 0; previous = 0; lastPaint = -Infinity; }
+function stop() { cancelAnimationFrame(raf); raf = 0; previous = 0; lastCanvasPaint = -Infinity; }
 
 globeInput.style.touchAction = "pan-y";
 function coordinatesAt(clientX: number, clientY: number) {
@@ -366,7 +378,7 @@ window.addEventListener("pointermove", e => {
   hover = {x:e.clientX,y:e.clientY}; dirty=true; start();
 }, {passive:true});
 document.documentElement.addEventListener("pointerleave", () => {hover=null;dirty=true;start();});
-window.addEventListener("scroll", () => { sceneDirty = true; dirty = true; start(); }, {passive:true});
+window.addEventListener("scroll", () => { lastScrollAt = performance.now(); sceneDirty = true; dirty = true; start(); }, {passive:true});
 let resizeTimer = 0;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(resize,100); });
 motionPreference.addEventListener("change", () => { document.documentElement.toggleAttribute("data-reduced", motion.matches); resize(); });
@@ -381,6 +393,7 @@ fetch("/data/countries.json").then(r => {if (!r.ok) throw new Error("Map unavail
     type: "MultiPolygon",
     coordinates: data.features.flatMap(f => prepareGlobePolygons(f.geometry).map(p => p.coordinates))
   };
+  lastGlobeKey = "";
   dirty = true; start();
 }).catch(() => { mapStatus.hidden = false; mapStatus.textContent = "Map outlines could not load. Showing the coordinate grid."; });
 

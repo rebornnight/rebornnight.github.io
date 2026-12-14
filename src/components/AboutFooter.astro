@@ -9,7 +9,7 @@ import FooterContactOrb from "./FooterContactOrb";
     <div class="about-contact-heading"><h2><span><img src="/rebornnight-avatar.png" alt="" width="80" height="80" />Let’s make</span><span>something real.</span></h2></div>
     <div class="about-contact-rule">
       <a class="about-contact-ball" href={siteConfig.social.wechat} aria-label="Get in touch" data-soft-magnet draggable="false">
-        <FooterContactOrb client:visible={{ rootMargin: "200px" }} />
+        <FooterContactOrb client:idle />
       </a>
     </div>
     <div class="about-contact-links">
@@ -36,7 +36,7 @@ import FooterContactOrb from "./FooterContactOrb";
   html[data-reduced] .about-contact * { animation: none !important; transition: none !important; }
   .about-contact { position: relative; display: flex; flex-direction: column; min-height: 100svh; background: var(--ink); color: var(--paper); padding-top: clamp(72px, min(12vw, 18svh), 200px); overflow: hidden; }
   .about-footer-curve { position: absolute; top: -1px; left: -10%; width: 120%; height: var(--about-curve, clamp(140px, 22svh, 220px)); border-radius: 0 0 50% 50%; background: var(--paper); transform-origin: top center; transform: scaleY(var(--about-curve-scale, 1)); will-change: transform; }
-  .about-contact-inner { width: 100%; max-width: 2000px; padding: 0 16vw; margin-inline: auto; transform: translateY(var(--about-footer-drift, 0px)); }
+  .about-contact-inner { width: 100%; max-width: 2000px; padding: 0 16vw; margin-inline: auto; transform: translateY(var(--about-footer-drift, 0px)); will-change: transform; }
   .about-contact-heading { display: flex; align-items: center; justify-content: space-between; }
   .about-contact-heading h2 { font-family: "Poppins", "Helvetica Neue", Helvetica, Arial, sans-serif; font-weight: 600; font-size: clamp(40px, min(6.125vw, 12svh), 122px); line-height: 1.06; }
   .about-contact-heading h2 > span { display: flex; align-items: center; gap: 25px; }

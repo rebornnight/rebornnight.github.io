@@ -3,8 +3,8 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     // —— simplex noise 3D（Gustavson 经典实现，公有领域）——
     const grad3 = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]];
     const permBase = [151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,140,36,103,30,69,142,8,99,37,240,21,10,23,190,6,148,247,120,234,75,0,26,197,62,94,252,219,203,117,35,11,32,57,177,33,88,237,149,56,87,174,20,125,136,171,168,68,175,74,165,71,134,139,48,27,166,77,146,158,231,83,111,229,122,60,211,133,230,220,105,92,41,55,46,245,40,244,102,143,54,65,25,63,161,1,216,80,73,209,76,132,187,208,89,18,169,200,196,135,130,116,188,159,86,164,100,109,198,173,186,3,64,52,217,226,250,124,123,5,202,38,147,118,126,255,82,85,212,207,206,59,227,47,16,58,17,182,189,28,42,223,183,170,213,119,248,152,2,44,154,163,70,221,153,101,155,167,43,172,9,129,22,39,253,19,98,108,110,79,113,224,232,178,185,112,104,218,246,97,228,251,34,242,193,238,210,144,12,191,179,162,241,81,51,145,235,249,14,239,107,49,192,214,31,181,199,106,157,184,84,204,176,115,121,50,45,127,4,150,254,138,236,205,93,222,114,67,29,24,72,243,141,128,195,78,66,215,61,156,180];
-    const perm = new Array<number>(512);
-    const permMod12 = new Array<number>(512);
+    const perm = new Int32Array(512);
+    const permMod12 = new Int32Array(512);
     for (let i = 0; i < 512; i += 1) {
       perm[i] = permBase[i & 255];
       permMod12[i] = perm[i] % 12;
@@ -18,9 +18,12 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       let n2 = 0;
       let n3 = 0;
       const s = (xin + yin + zin) * F3;
-      const i = Math.floor(xin + s);
-      const j = Math.floor(yin + s);
-      const k = Math.floor(zin + s);
+      const sx = xin + s;
+      const sy = yin + s;
+      const sz = zin + s;
+      const i = sx >= 0 ? sx | 0 : (sx | 0) - 1;
+      const j = sy >= 0 ? sy | 0 : (sy | 0) - 1;
+      const k = sz >= 0 ? sz | 0 : (sz | 0) - 1;
       const t = (i + j + k) * G3;
       const x0 = xin - (i - t);
       const y0 = yin - (j - t);
@@ -102,6 +105,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
     let charToIndex = new Map<string, number>();
     let wordQueue = new Int32Array(0);
     let wasCleared = false;
+    let overprintCleared = false;
     let overprintCount = -1;
     // Word boxes relative to the hero, without their scroll translate. The only
     // per-frame movement is the inline translate3d set by home-experience, so
@@ -133,7 +137,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       viewWidth = fluidHero.clientWidth;
       viewHeight = fluidHero.clientHeight;
       if (viewWidth < 2 || viewHeight < 2) return;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, viewWidth < 700 ? 1.25 : 1.5);
       const fontSize = viewWidth < 700 ? 11 : 13;
       const font = `400 ${fontSize}px "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
 
@@ -262,6 +266,7 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       atlasWord = buildAtlas(font, fontSize, COLOR_WORD);
       wordQueue = new Int32Array(totalCells * 3);
       wasCleared = false;
+      overprintCleared = false;
 
       const origin = fluidHero.getBoundingClientRect();
       wordBases = foregroundWords.map(word => {
@@ -277,17 +282,28 @@ export function createOriginalHeroField(fluidHero: HTMLElement, fluidCanvas: HTM
       if (exit >= 1 && !reduced) {
         if (!wasCleared) {
           fluidCtx.clearRect(0, 0, viewWidth, viewHeight);
-          overprintCtx?.clearRect(0, 0, viewWidth, viewHeight);
+          if (!overprintCleared) {
+            overprintCtx?.clearRect(0, 0, viewWidth, viewHeight);
+            overprintCleared = true;
+          }
           wasCleared = true;
         }
         return;
       }
       wasCleared = false;
       fluidCtx.clearRect(0, 0, viewWidth, viewHeight);
-      overprintCtx?.clearRect(0, 0, viewWidth, viewHeight);
       // Only a few of the existing field characters cross the large words.
       // Follow the scroll exit exactly from cached boxes plus the current translate.
       const overprintFade = reduced ? 0 : Math.max(0, 1 - exit * 3);
+      if (overprintCtx) {
+        if (overprintFade > 0) {
+          overprintCtx.clearRect(0, 0, viewWidth, viewHeight);
+          overprintCleared = false;
+        } else if (!overprintCleared) {
+          overprintCtx.clearRect(0, 0, viewWidth, viewHeight);
+          overprintCleared = true;
+        }
+      }
       const wordBounds: { left: number; right: number; top: number; bottom: number; opacity: number }[] = [];
       let ovMinY = Infinity, ovMaxY = -Infinity;
       if (overprintCtx && overprintFade > 0) {

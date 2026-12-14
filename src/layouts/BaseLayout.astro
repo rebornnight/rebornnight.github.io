@@ -280,6 +280,7 @@ const structuredData = {
           };
 
           window.addEventListener("pointermove", (event) => {
+            if (event.pointerType !== "mouse") return;
             pointerX = event.clientX;
             pointerY = event.clientY;
             if (!pointerFrame) pointerFrame = requestAnimationFrame(paintPointer);
@@ -290,6 +291,7 @@ const structuredData = {
         document.querySelectorAll<HTMLElement>(".explore-row, .work-row-item").forEach((card) => {
           let cardFrame = 0, cx = 0, cy = 0;
           card.addEventListener("pointermove", (event) => {
+            if (event.pointerType !== "mouse") return;
             cx = event.clientX;
             cy = event.clientY;
             if (!cardFrame) {

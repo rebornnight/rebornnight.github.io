@@ -28,10 +28,6 @@
   white-space: pre;
 }
 
-.circular-text[data-settled] .circular-text__letter {
-  transition: transform 0.5s cubic-bezier(0, 0, 0, 1);
-}
-
 .circular-text__line {
   position: absolute;
   inset: 1.3em;

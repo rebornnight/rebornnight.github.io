@@ -9,8 +9,7 @@ if (navigation && menu) {
   const closeButton = menu.querySelector<HTMLButtonElement>(".site-menu-close")!;
   const panel = menu.querySelector<HTMLElement>(".site-menu-panel")!;
   const home = navigation.classList.contains("is-home");
-  const journey = home ? document.querySelector<HTMLElement>("[data-journey]") : null;
-  const stage = home ? document.querySelector<HTMLElement>("[data-stage]") : null;
+  const opening = home ? document.querySelector<HTMLElement>("[data-opening]") : null;
   const mobile = matchMedia("(max-width: 600px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const footer = document.querySelector<HTMLElement>(".home-footer, .about-contact, .site-footer");
@@ -99,24 +98,34 @@ if (navigation && menu) {
     const noMotion = isReducedMotion();
     let condensed = false;
 
-    if (home && journey && stage && !noMotion) {
-      const travel = journey.offsetHeight - stage.offsetHeight;
-      const stageHeight = stage.offsetHeight || innerHeight;
-      const progress = travel > 0 ? Math.min(1, Math.max(0, -journey.getBoundingClientRect().top / travel)) : 0;
-      // Match the first hero word ("Proof") exit curve so "• Menu" / top links glide in lockstep.
-      const leave = range(progress, 0.02, 0.30);
-      const offsetY = -leave * stageHeight * 0.3;
-      const alpha = String(1 - leave);
+    if (home && opening && !noMotion) {
+      const openingHeight = opening.offsetHeight || innerHeight || 1;
+      const progress = Math.min(1, Math.max(0, scrollY / openingHeight));
+      // Slide "© Code by rebornnight" and "• Menu" / desktop links up and out
+      // during the first ~34% of the hero scroll.
+      const leave = range(progress, 0.02, 0.34);
+      const offsetY = -leave * openingHeight * 0.28;
+      const leaveAlpha = String(1 - leave);
       if (wordToggle) {
         wordToggle.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
-        wordToggle.style.opacity = alpha;
+        wordToggle.style.opacity = leaveAlpha;
       }
-      identity.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
-      identity.style.opacity = alpha;
       links.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
-      links.style.opacity = alpha;
-      // Reveal the floating circular button right as the globe arc starts rising into view.
-      condensed = progress >= 0.42;
+      links.style.opacity = leaveAlpha;
+
+      // Once past 38% of the hero portrait, swap to the condensed state:
+      // right side pops in the blue circular toggle button, left side swaps
+      // from "© Code by rebornnight" to avatar + "rebornnight.".
+      condensed = progress >= 0.38;
+      if (condensed) {
+        const appear = range(progress, 0.40, 0.62);
+        const settleY = (1 - appear) * 10;
+        identity.style.transform = appear < 1 ? `translate3d(0, ${settleY.toFixed(2)}px, 0)` : "";
+        identity.style.opacity = String(appear);
+      } else {
+        identity.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
+        identity.style.opacity = leaveAlpha;
+      }
     } else {
       if (wordToggle) {
         wordToggle.style.transform = "";
@@ -130,7 +139,6 @@ if (navigation && menu) {
       condensed = scrollY > threshold;
     }
 
-    if (condensed) { identity.style.transform = ""; identity.style.opacity = ""; }
     navigation.classList.toggle("is-condensed", condensed);
     navigation.classList.toggle("is-dark", !!footer && footerNear && footer.getBoundingClientRect().top < 65);
     links.inert = condensed || isMobile;

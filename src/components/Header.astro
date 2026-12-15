@@ -31,7 +31,7 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
     <div class="site-menu-inner">
       <div class="menu-language-row"><p class="site-menu-label">Navigation</p><button class="language-switch" data-language-toggle type="button" hidden aria-label="Switch to Chinese">中文</button></div>
       <nav aria-label="Full navigation">{[{ href: "/", label: "Home" }, ...nav].map((item, index) => <a style={`--menu-index:${index}`} href={item.href} aria-current={active(item.href) ? "page" : undefined}><span>{item.label}</span></a>)}</nav>
-      <div class="site-menu-bottom"><p class="site-menu-label">Elsewhere</p><div class="site-menu-socials"><a href={siteConfig.social.x} target="_blank" rel="noreferrer"><svg class="site-menu-social-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" fill="currentColor" /></svg><span>Twitter</span></a><a href={siteConfig.social.telegram} target="_blank" rel="noreferrer"><svg class="site-menu-social-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" fill="currentColor" /></svg><span>Telegram</span></a><a href={siteConfig.social.github} target="_blank" rel="noreferrer"><svg class="site-menu-social-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 4.64 3.01 8.58 7.18 9.97.52.1.71-.23.71-.5 0-.25-.01-1.08-.01-1.96-2.92.63-3.54-1.24-3.54-1.24-.48-1.21-1.17-1.53-1.17-1.53-.95-.65.07-.64.07-.64 1.05.07 1.61 1.08 1.61 1.08.94 1.6 2.46 1.14 3.06.87.09-.68.37-1.14.67-1.4-2.33-.26-4.78-1.17-4.78-5.19 0-1.15.41-2.08 1.08-2.82-.11-.27-.47-1.33.1-2.78 0 0 .88-.28 2.89 1.08a10.05 10.05 0 0 1 5.26 0c2.01-1.36 2.89-1.08 2.89-1.08.57 1.45.21 2.51.1 2.78.67.74 1.08 1.67 1.08 2.82 0 4.03-2.46 4.92-4.8 5.18.38.33.72.97.72 1.96 0 1.42-.01 2.56-.01 2.91 0 .28.19.61.72.5A10.5 10.5 0 0 0 22.5 12C22.5 6.2 17.8 1.5 12 1.5Z" fill="currentColor" /></svg><span>GitHub</span></a></div></div>
+      <div class="site-menu-bottom"><p class="site-menu-label">Elsewhere</p><div class="site-menu-socials"><a href={siteConfig.social.x} target="_blank" rel="noreferrer">X / Twitter ↗</a><a href={siteConfig.social.telegram} target="_blank" rel="noreferrer">Telegram ↗</a><a href={siteConfig.social.github} target="_blank" rel="noreferrer">GitHub ↗</a></div></div>
     </div>
   </div>
   <button class="site-menu-close" type="button" aria-label="Close navigation menu"><span></span><span></span></button>
@@ -47,6 +47,7 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
   .site-navigation { position: absolute; z-index: 45; top: 0; left: 0; width: 100%; min-height: 76px; padding: 20px 3%; display: flex; align-items: center; justify-content: space-between; gap: 24px; pointer-events: none; color: var(--ink); }
   .site-navigation.is-home { position: fixed; }
   .site-identity { display: flex; align-items: center; gap: 10px; font: 600 21px "Poppins", var(--sans); pointer-events: auto; transition: opacity .25s; }
+  .site-navigation.is-home .site-identity { transition: none; will-change: transform, opacity; }
   .site-identity img { display: block; width: 36px; height: 36px; border-radius: 50%; background: #fdfdfdb8; box-shadow: 0 0 0 1px #0f0f0f24; object-fit: cover; }
   .site-identity-dot { color: var(--accent); }
   :global(html.js) .is-home .site-identity-name { opacity: 0; }
@@ -106,8 +107,6 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
 
   .site-menu-bottom { margin-top: auto; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.18); flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; }
   .site-menu-socials { display: flex; flex-wrap: wrap; gap: 22px; font-size: 14px; }
-  .site-menu-socials a { display: inline-flex; align-items: center; gap: 7px; }
-  .site-menu-social-icon { width: 15px; height: 15px; flex: none; display: block; }
   .site-menu-socials a:hover { text-decoration: underline; text-underline-offset: 5px; }
 
   @media (max-width: 600px) {
@@ -120,15 +119,11 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
     .site-navigation.is-dark .site-menu-toggle { border-color: transparent; }
     .site-menu-toggle span { width: 18px; }
     .site-menu { --menu-curve-width: 28vw; }
-    .site-menu-panel { width: 100%; background: #111214; }
-    .site-menu-curve i { background: #111214; }
-    .site-menu-inner { padding: clamp(104px, 15vh, 128px) 36px 44px; }
-    .site-menu-scrim { background: #111214; }
-    .site-menu nav { padding-top: 26px; }
+    .site-menu-panel { width: 100%; }
+    .site-menu-inner { padding: clamp(136px, 19vh, 176px) 28px 34px; }
+    .site-menu-scrim { background: #1c1d20; }
     .site-menu.is-visible nav a { transition-delay: calc(.08s + var(--menu-index) * .03s), 0s, 0s; }
-    .site-menu nav a { justify-content: flex-start; font-size: clamp(36px, 10vw, 44px); line-height: 1.42; }
-    .site-menu nav a[aria-current]::after { position: absolute; left: -24px; top: 50%; width: 8px; height: 8px; background: var(--accent); transform: translateY(-50%); }
-    .site-menu-bottom { padding-top: 0; border-top: 0; }
+    .site-menu nav a { font-size: clamp(42px, 11vw, 52px); }
     .site-menu-close { top: 6px; right: calc(6% + 2px); width: 56px; height: 56px; background: var(--accent); border-color: transparent; }
     .site-menu-close span { width: 18px; }
     .site-menu-socials { gap: 18px; }
@@ -137,7 +132,7 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
   :global(html[data-reduced]) :is(.site-navigation *, .site-menu, .site-menu *) { animation: none !important; transition: none !important; }
 
   /* Homepage opening state: white "© Code by rebornnight" + white Menu over
-     the portrait, swapping back to avatar/name once condensed. */
+     the portrait, swapping to avatar + rebornnight. once condensed. */
   .site-identity-code { display: none; }
   .site-navigation.is-home:not(.is-condensed) .site-identity-code { display: block; color: #fdfdfd; font: 400 16px/1.2 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; white-space: nowrap; }
   .site-navigation.is-home:not(.is-condensed) .site-identity img,

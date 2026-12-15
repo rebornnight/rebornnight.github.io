@@ -1,0 +1,111 @@
+---
+interface Props {
+  class?: string;
+}
+
+const { class: className = "" } = Astro.props;
+---
+
+<div class:list={["wire-globe", className]} aria-hidden="true">
+  <div class="wire-globe-wrap"><i></i><i></i><i></i><b></b><b></b></div>
+</div>
+
+<style is:global>
+  .wire-globe {
+    width: 100%;
+    aspect-ratio: 1;
+    position: relative;
+    border-radius: 50%;
+    overflow: hidden;
+    font-size: 12px;
+    contain: strict;
+  }
+  .wire-globe-wrap {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1.5px #fff;
+    transform: rotate(15deg);
+    will-change: transform;
+    animation: wire-globe-sway 5.4s cubic-bezier(.35, 0, .65, 1) infinite;
+  }
+  .wire-globe-wrap i {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    height: 100%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    box-shadow: inset 1.2px 0 0 1px #fff;
+    animation: wire-globe-meridian 2.7s linear infinite;
+  }
+  .wire-globe-wrap i:nth-child(1) {
+    animation-delay: -1.8s;
+  }
+  .wire-globe-wrap i:nth-child(2) {
+    animation-delay: -.9s;
+  }
+  .wire-globe-wrap b {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 150%;
+    height: 55%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px #fff;
+  }
+  .wire-globe-wrap b:last-child {
+    height: 1.5px;
+    border-radius: 0;
+    background: #fff;
+    box-shadow: none;
+  }
+  @keyframes wire-globe-sway {
+    0%, 100% {
+      transform: rotate(15deg);
+    }
+    50% {
+      transform: rotate(-15deg);
+    }
+  }
+  @keyframes wire-globe-meridian {
+    0% {
+      width: 100%;
+      border-radius: 50%;
+      box-shadow: inset 1.2px 0 0 1px #fff;
+    }
+    49% {
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: inset 1.2px 0 0 1px #fff;
+    }
+    50% {
+      width: 1.6px;
+      border-radius: 0;
+      background: #fff;
+    }
+    51% {
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: inset -1.2px 0 0 1px #fff;
+    }
+    100% {
+      width: 100%;
+      border-radius: 50%;
+      box-shadow: inset -1.2px 0 0 1px #fff;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wire-globe-wrap,
+    .wire-globe-wrap i {
+      animation: none !important;
+    }
+  }
+  html[data-reduced] .wire-globe-wrap,
+  html[data-reduced] .wire-globe-wrap i {
+    animation: none !important;
+  }
+</style>

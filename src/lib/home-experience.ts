@@ -6,6 +6,7 @@ type GeoFeature = { geometry: Polygon | MultiPolygon };
 const journey = document.querySelector<HTMLElement>("[data-journey]")!;
 const stage = document.querySelector<HTMLElement>("[data-stage]")!;
 const opening = document.querySelector<HTMLElement>("[data-opening]")!;
+const marqueeTrack = document.querySelector<HTMLElement>("[data-marquee-track]");
 const earth = document.querySelector<HTMLCanvasElement>("[data-earth]")!;
 const globeInput = document.querySelector<HTMLElement>("[data-globe-input]")!;
 const copy = document.querySelector<HTMLElement>("[data-world-copy]")!;
@@ -24,8 +25,63 @@ const range = (n: number, a: number, b: number) => smooth((n - a) / (b - a));
 // smoothly into view and arrives at progress = 1 with matching scroll velocity
 // instead of braking to a halt right before the sticky stage unpins.
 const riseEase = (n: number) => { const t = clamp(n); return t * t * (2 - t); };
+
+// GPU-composited marquee via Web Animations API (120Hz native refresh rate)
+// with seamless direction reversal whenever scroll direction flips.
+const MARQUEE_DURATION = 30000;
+const MARQUEE_BASE_CYCLE = MARQUEE_DURATION * 1000;
+let marqueeAnim: Animation | null = null;
+let marqueeDir: 1 | -1 = 1;
+let lastScrollDir: -1 | 0 | 1 = 0;
+let prevScrollY = window.scrollY;
+let lastTouchY: number | null = null;
+let heroOffscreen = false;
+
+function syncMarqueePlayback() {
+  if (!marqueeAnim) return;
+  const shouldPlay = visible && !document.hidden && !heroOffscreen && !motion.matches;
+  if (shouldPlay && marqueeAnim.playState !== "running") marqueeAnim.play();
+  else if (!shouldPlay && marqueeAnim.playState === "running") marqueeAnim.pause();
+}
+
+function initMarquee() {
+  marqueeAnim?.cancel();
+  marqueeAnim = null;
+  if (!marqueeTrack) return;
+  if (motion.matches) {
+    marqueeTrack.style.animation = "";
+    return;
+  }
+  marqueeTrack.style.animation = "none";
+  marqueeAnim = marqueeTrack.animate(
+    [{ transform: "translate3d(0, 0, 0)" }, { transform: "translate3d(-50%, 0, 0)" }],
+    { duration: MARQUEE_DURATION, iterations: Infinity, easing: "linear" }
+  );
+  marqueeAnim.currentTime = MARQUEE_BASE_CYCLE;
+  marqueeAnim.playbackRate = marqueeDir;
+  syncMarqueePlayback();
+}
+
+function setMarqueeDirection(nextDir: 1 | -1) {
+  if (nextDir === marqueeDir) return;
+  marqueeDir = nextDir;
+  if (!marqueeAnim) return;
+  const ct = Number(marqueeAnim.currentTime) || 0;
+  const phase = ((ct % MARQUEE_DURATION) + MARQUEE_DURATION) % MARQUEE_DURATION;
+  marqueeAnim.currentTime = MARQUEE_BASE_CYCLE + phase;
+  marqueeAnim.playbackRate = marqueeDir;
+}
+
+function onScrollDirection(delta: number) {
+  if (Math.abs(delta) < 2) return;
+  const scrollDir: 1 | -1 = delta > 0 ? 1 : -1;
+  if (scrollDir === lastScrollDir) return;
+  lastScrollDir = scrollDir;
+  setMarqueeDirection(marqueeDir === 1 ? -1 : 1);
+}
+
 let canvasTop = 0;
-let width = 0, height = 0, ratio = 1, progress = 0;
+let width = 0, height = 0, ratio = 1, progress = 0, journeyScrollRange = 1;
 let longitude = -105, tilt = INITIAL_TILT, paused = false;
 let drag = false, pointerX = 0, pointerY = 0, dragDistance = 0;
 let velocityLon = 0, velocityTilt = 0, pointerTime = 0, autoDirection = 1;
@@ -47,7 +103,7 @@ let galleryAnimation: Animation | null = null, galleryGeneration = 0;
 let returnFocus: HTMLElement | null = null;
 let pinPositions: {x:number;y:number;z:number}[] = [];
 let land: MultiPolygon | null = null;
-const mapProjection = createGlobeProjection();
+const mapProjection = createGlobeProjection(compactRendering.matches ? 1.0 : .75);
 const mapPath = geoPath(mapProjection, globe);
 const gridBatches: { geometry: MultiLineString; alpha: number }[] = [];
 {
@@ -59,12 +115,12 @@ const gridBatches: { geometry: MultiLineString; alpha: number }[] = [];
   };
   for (let lat = -75; lat <= 75; lat += 15) {
     const coords: number[][] = [];
-    for (let lon = -180; lon <= 180; lon += 5) coords.push([lon, lat]);
+    for (let lon = -180; lon <= 180; lon += 10) coords.push([lon, lat]);
     addLine(coords, lat === 0 ? .75 : .45);
   }
   for (let lon = -180; lon < 180; lon += 15) {
     const coords: number[][] = [];
-    for (let lat = -90; lat <= 90; lat += 5) coords.push([lon, lat]);
+    for (let lat = -90; lat <= 90; lat += 10) coords.push([lon, lat]);
     addLine(coords, lon % 45 === 0 ? .7 : .4);
   }
   byAlpha.forEach((coordinates, alpha) => {
@@ -72,9 +128,9 @@ const gridBatches: { geometry: MultiLineString; alpha: number }[] = [];
   });
 }
 
-// Offscreen sprite rasterized at the exact settled radius so both the
-// scroll-driven rise and resting auto-rotation blit in 1 GPU drawImage call
-// with zero d3-geo projection cost during scroll.
+// Offscreen sprite rasterized once at the settled radius so the scroll-driven
+// rise blits in 1 GPU drawImage call with zero d3-geo projection cost.
+// Once settled, the globe renders directly to the canvas at full native FPS.
 const globeSprite = document.createElement("canvas");
 const globeSpriteCtx = globeSprite.getContext("2d");
 const spritePath = geoPath(mapProjection, globeSpriteCtx);
@@ -82,6 +138,7 @@ const SPRITE_PAD = 4;
 let spriteR = 0;
 let spriteDim = 0;
 let lastSpriteKey = "";
+let lastClearBox: { x: number; y: number; w: number; h: number } | null = null;
 
 function settledGlobeRadius(w: number, h: number) {
   const mobile = w < 600, compact = w < 1100;
@@ -93,8 +150,7 @@ function renderGlobeSprite(targetR: number) {
   if (!globeSpriteCtx || targetR < 1) return false;
   const nextSpriteR = Math.max(60, Math.round(targetR));
   const nextSpriteDim = (nextSpriteR + SPRITE_PAD) * 2;
-  const lonBucket = (Math.round(longitude * 3) / 3).toFixed(2);
-  const spriteKey = `${nextSpriteR}:${ratio}:${lonBucket}:${tilt.toFixed(4)}:${land ? 1 : 0}`;
+  const spriteKey = `${nextSpriteR}:${ratio}:${longitude.toFixed(3)}:${tilt.toFixed(4)}:${land ? 1 : 0}`;
   if (spriteKey === lastSpriteKey) return true;
   lastSpriteKey = spriteKey;
   spriteR = nextSpriteR;
@@ -151,7 +207,6 @@ let raf = 0, previous = 0, dirty = true, visible = true;
 let sceneDirty = true;
 let globeCleared = false;
 let lastGlobeKey = "";
-let lastScrollAt = -Infinity;
 let cachedEarthRect: DOMRect | null = null;
 let lastGeometry = "";
 const copyControls = [...copy.querySelectorAll<HTMLElement>("a,button")];
@@ -166,7 +221,9 @@ function resize() {
   const nextWidth = stage.clientWidth;
   const nextTop = earth.offsetTop;
   const nextHeight = motion.matches ? earth.clientHeight : stage.clientHeight;
-  const nextRatio = Math.min(devicePixelRatio || 1, compactRendering.matches ? 1.25 : 2);
+  const nextRatio = Math.min(devicePixelRatio || 1, compactRendering.matches ? 1.5 : 2);
+  journeyScrollRange = Math.max(1, journey.offsetHeight - stage.offsetHeight);
+  mapProjection.precision(compactRendering.matches ? 1.0 : .75);
   const geometry = `${nextWidth}:${nextHeight}:${nextTop}:${nextRatio}:${motion.matches}`;
   // Mobile browser chrome can fire resize without changing the stable stage.
   // Avoid reallocating every canvas and rebuilding the glyph mask in that case.
@@ -178,10 +235,10 @@ function resize() {
   globeCleared = false;
   lastGlobeKey = "";
   lastSpriteKey = "";
-  for (const canvas of [earth]) {
-    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
-    canvas.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
-  }
+  lastClearBox = null;
+  earth.width = Math.round(width * ratio);
+  earth.height = Math.round(height * ratio);
+  globe?.setTransform(ratio, 0, 0, ratio, 0, 0);
   renderGlobeSprite(settledGlobeRadius(width, height));
   dirty = true; start();
 }
@@ -201,6 +258,7 @@ function drawGlobe() {
   if (enter === 0) {
     if (!globeCleared) {
       globe.clearRect(0, 0, width, height);
+      lastClearBox = null;
       globeCleared = true;
       lastGlobeKey = "";
       for (let i = 0; i < pins.length; i += 1) {
@@ -214,20 +272,37 @@ function drawGlobe() {
     }
     return;
   }
-  const activeInteraction = drag || focusTarget !== null || Math.abs(velocityLon) > 0.01;
-  const lonKey = activeInteraction ? longitude.toFixed(2) : (Math.round(longitude * 3) / 3).toFixed(2);
-  const globeKey = `${lonKey}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${enter.toFixed(3)}:${land ? 1 : 0}`;
+  const activeInteraction = drag || focusTarget !== null || Math.abs(velocityLon) > 0.001 || Math.abs(velocityTilt) > 0.0001;
+  const settled = enter >= .999;
+  const globeKey = `${longitude.toFixed(3)}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${enter.toFixed(3)}:${land ? 1 : 0}`;
   if (globeKey === lastGlobeKey) return;
   lastGlobeKey = globeKey;
   globeCleared = false;
-  globe.clearRect(0, 0, width, height);
+
+  if (lastClearBox) {
+    globe.clearRect(lastClearBox.x, lastClearBox.y, lastClearBox.w, lastClearBox.h);
+  } else {
+    globe.clearRect(0, 0, width, height);
+  }
+  const clearPad = Math.ceil(r * 1.06 + 10);
+  const clearX = Math.max(0, Math.floor(cx - clearPad));
+  const clearY = Math.max(0, Math.floor(cy - clearPad));
+  const clearRight = Math.min(width, Math.ceil(cx + clearPad));
+  const clearBottom = Math.min(height, Math.ceil(cy + clearPad));
+  lastClearBox = {
+    x: clearX,
+    y: clearY,
+    w: Math.max(0, clearRight - clearX),
+    h: Math.max(0, clearBottom - clearY)
+  };
+
   const project = (lat: number, lon: number) => {
     const p = projectGlobe(lat, lon, longitude, tilt);
     return {x:cx + p.x * r, y:cy - p.y * r, z:p.z};
   };
   const enterAlpha = range(enter, 0, .22);
 
-  if (!activeInteraction && renderGlobeSprite(settledR)) {
+  if (!settled && !activeInteraction && renderGlobeSprite(settledR)) {
     const scale = r / spriteR;
     const drawSize = spriteDim * scale;
     globe.save();
@@ -282,17 +357,16 @@ function drawGlobe() {
     const p = project(place.lat, place.lon);
     const target = p;
     const shown = enter > .94 && p.z >= 0;
-    if (shown && (Number.isNaN(pinCoords[i].x) || Math.abs(pinCoords[i].x - target.x) >= .1 || Math.abs(pinCoords[i].y - target.y) >= .1)) {
+    if (shown && (Number.isNaN(pinCoords[i].x) || Math.abs(pinCoords[i].x - target.x) >= .05 || Math.abs(pinCoords[i].y - target.y) >= .05)) {
       pinCoords[i].x = target.x;
       pinCoords[i].y = target.y;
-      pins[i].style.left = `${target.x.toFixed(1)}px`;
-      pins[i].style.top = `${target.y.toFixed(1)}px`;
+      pins[i].style.transform = `translate3d(${target.x.toFixed(2)}px, ${target.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
     }
     if (pinShown[i] !== shown) {
       pinShown[i] = shown;
-      pins[i].style.visibility=shown ? "visible" : "hidden";
-      pins[i].style.pointerEvents=shown ? "auto" : "none";
-      pins[i].tabIndex=shown ? 0 : -1;
+      pins[i].style.visibility = shown ? "visible" : "hidden";
+      pins[i].style.pointerEvents = shown ? "auto" : "none";
+      pins[i].tabIndex = shown ? 0 : -1;
     }
     return target;
   });
@@ -313,15 +387,19 @@ function updateReadout(rect: DOMRect | null) {
 }
 
 function updateScene() {
-  progress = motion.matches ? 1 : clamp(-journey.getBoundingClientRect().top / (journey.offsetHeight - stage.offsetHeight));
+  progress = motion.matches ? 1 : clamp(-journey.getBoundingClientRect().top / journeyScrollRange);
   // Dennis-style opening: the portrait panel slides up and away as the
   // globe rises beneath it; the brand name fades in as the panel leaves.
   const openingLeave = motion.matches ? 0 : range(progress, 0, .55);
   const openingY = Math.round(-openingLeave * height);
-  if (openingY !== lastOpeningY) {
+  const nextHeroOffscreen = openingLeave >= 1;
+  if (openingY !== lastOpeningY || nextHeroOffscreen !== heroOffscreen) {
     lastOpeningY = openingY;
+    heroOffscreen = nextHeroOffscreen;
     opening.style.transform = openingY ? `translate3d(0, ${openingY}px, 0)` : "";
-    opening.style.visibility = openingLeave >= 1 ? "hidden" : "";
+    opening.style.visibility = heroOffscreen ? "hidden" : "";
+    opening.classList.toggle("is-offscreen", heroOffscreen);
+    syncMarqueePlayback();
   }
   const identityOpacity = String(motion.matches ? 1 : range(progress, .3, .5));
   if (identityName.style.opacity !== identityOpacity) identityName.style.opacity = identityOpacity;
@@ -335,13 +413,15 @@ function updateScene() {
   if (copyPointer !== lastCopyPointer) { lastCopyPointer = copyPointer; copyControls.forEach(e => e.style.pointerEvents = copyPointer); }
   // Enable the visible globe as it settles, independently of the later copy fade.
   const bounds = globeGeometry(), globeReady = bounds.enter > .9;
-  const globeInputBox = `${Math.round(bounds.x-bounds.r)}:${Math.round(canvasTop+bounds.y-bounds.r)}:${Math.round(bounds.r*2)}`;
-  if (globeInputBox !== lastGlobeInputBox) {
-    lastGlobeInputBox = globeInputBox;
-    globeInput.style.left = `${bounds.x-bounds.r}px`;
-    globeInput.style.top = `${canvasTop+bounds.y-bounds.r}px`;
-    globeInput.style.width = `${bounds.r*2}px`;
-    globeInput.style.height = `${bounds.r*2}px`;
+  if (globeReady) {
+    const globeInputBox = `${Math.round(bounds.x - bounds.r)}:${Math.round(canvasTop + bounds.y - bounds.r)}:${Math.round(bounds.r * 2)}`;
+    if (globeInputBox !== lastGlobeInputBox) {
+      lastGlobeInputBox = globeInputBox;
+      globeInput.style.left = `${bounds.x - bounds.r}px`;
+      globeInput.style.top = `${canvasTop + bounds.y - bounds.r}px`;
+      globeInput.style.width = `${bounds.r * 2}px`;
+      globeInput.style.height = `${bounds.r * 2}px`;
+    }
   }
   globeInput.style.pointerEvents = globeReady ? "auto" : "none";
   globeInput.tabIndex = globeReady ? 0 : -1;
@@ -349,7 +429,7 @@ function updateScene() {
 
 function frame(now: number) {
   raf = 0;
-  if (!visible || document.hidden || (!dirty && motion.matches && !focusTarget)) return;
+  if (!visible || document.hidden || (!dirty && !sceneDirty && motion.matches && !focusTarget)) return;
   const elapsed = Math.min(50, now - (previous || now));
   previous = now;
   if (sceneDirty) {
@@ -357,15 +437,18 @@ function frame(now: number) {
     cachedEarthRect = hover ? earth.getBoundingClientRect() : null;
     sceneDirty = false;
   }
-  const activelyScrolling = now - lastScrollAt < 180;
-  if (opening.classList.contains("is-scrolling") !== activelyScrolling) opening.classList.toggle("is-scrolling", activelyScrolling);
   const earthRect = hover ? (cachedEarthRect ?? (cachedEarthRect = earth.getBoundingClientRect())) : null;
   const cursor = drag ? "grabbing" : "grab";
   if (globeInput.style.cursor !== cursor) globeInput.style.cursor = cursor;
   if (focusTarget) {
-    const amount=motion.matches ? 1 : 1-Math.exp(-elapsed/140);
-    longitude+=(focusTarget.longitude-longitude)*amount; tilt+=(focusTarget.tilt-tilt)*amount;
-    if (Math.abs(focusTarget.longitude-longitude)<.02 && Math.abs(focusTarget.tilt-tilt)<.001) {longitude=focusTarget.longitude;tilt=focusTarget.tilt;focusTarget=null;}
+    const amount = motion.matches ? 1 : 1 - Math.exp(-elapsed / 140);
+    longitude += (focusTarget.longitude - longitude) * amount;
+    tilt += (focusTarget.tilt - tilt) * amount;
+    if (Math.abs(focusTarget.longitude - longitude) < .02 && Math.abs(focusTarget.tilt - tilt) < .001) {
+      longitude = focusTarget.longitude;
+      tilt = focusTarget.tilt;
+      focusTarget = null;
+    }
   }
   if (!focusTarget && !drag && !motion.matches && progress > .90) {
     const horizontal = coastStep(velocityLon, elapsed), vertical = coastStep(velocityTilt, elapsed);
@@ -373,12 +456,24 @@ function frame(now: number) {
     tilt = clamp(tilt + vertical.distance, -1.2, 1.2);
     velocityLon = Math.abs(horizontal.velocity) < .0001 ? 0 : horizontal.velocity;
     velocityTilt = Math.abs(vertical.velocity) < .000001 || Math.abs(tilt) >= 1.2 ? 0 : vertical.velocity;
-    if (!paused && gallery.hidden && !activelyScrolling) longitude += elapsed * .0025 * autoDirection;
+    if (!paused && gallery.hidden) longitude += elapsed * .0025 * autoDirection;
   }
   drawGlobe();
   updateReadout(earthRect);
   dirty = false;
-  if (!motion.matches || focusTarget) start();
+  const globeAnimating =
+    !motion.matches &&
+    (focusTarget !== null ||
+      drag ||
+      (progress > .90 &&
+        (Math.abs(velocityLon) > 0 ||
+          Math.abs(velocityTilt) > 0 ||
+          (!paused && gallery.hidden))));
+  if (sceneDirty || dirty || globeAnimating || (motion.matches && focusTarget !== null)) {
+    start();
+  } else {
+    previous = 0;
+  }
 }
 function start() { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); }
 function stop() { cancelAnimationFrame(raf); raf = 0; previous = 0; }
@@ -473,12 +568,46 @@ window.addEventListener("pointermove", e => {
   hover = {x:e.clientX,y:e.clientY}; dirty=true; start();
 }, {passive:true});
 document.documentElement.addEventListener("pointerleave", () => {hover=null;dirty=true;start();});
-window.addEventListener("scroll", () => { lastScrollAt = performance.now(); sceneDirty = true; dirty = true; start(); }, {passive:true});
+window.addEventListener("scroll", () => {
+  const nextScrollY = window.scrollY;
+  onScrollDirection(nextScrollY - prevScrollY);
+  prevScrollY = nextScrollY;
+  sceneDirty = true;
+  dirty = true;
+  start();
+}, {passive:true});
+window.addEventListener("wheel", e => {
+  if (!e.ctrlKey && Math.abs(e.deltaY) > 4 && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    onScrollDirection(e.deltaY);
+  }
+}, {passive:true});
+window.addEventListener("touchstart", e => {
+  if (e.touches.length === 1) lastTouchY = e.touches[0].clientY;
+}, {passive:true});
+window.addEventListener("touchmove", e => {
+  if (e.touches.length !== 1 || lastTouchY === null) return;
+  const y = e.touches[0].clientY;
+  const dy = lastTouchY - y;
+  if (Math.abs(dy) >= 6) {
+    lastTouchY = y;
+    onScrollDirection(dy);
+  }
+}, {passive:true});
+window.addEventListener("touchend", () => { lastTouchY = null; }, {passive:true});
 let resizeTimer = 0;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(resize,100); });
-motionPreference.addEventListener("change", () => { document.documentElement.toggleAttribute("data-reduced", motion.matches); resize(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else {dirty = true; start();} });
-new IntersectionObserver(entries => { visible = entries[0].isIntersecting; if (visible) {dirty = true; start();} else stop(); }).observe(journey);
+motionPreference.addEventListener("change", () => { document.documentElement.toggleAttribute("data-reduced", motion.matches); initMarquee(); resize(); });
+document.addEventListener("visibilitychange", () => {
+  syncMarqueePlayback();
+  if (document.hidden) stop();
+  else { dirty = true; start(); }
+});
+new IntersectionObserver(entries => {
+  visible = entries[0].isIntersecting;
+  syncMarqueePlayback();
+  if (visible) { dirty = true; start(); }
+  else stop();
+}).observe(journey);
 
 function updateClock() {
   document.querySelector<HTMLElement>("[data-world-clock]")!.textContent = new Date().toLocaleTimeString("en-GB",{timeZone:globeLocations[Math.max(0,selectedPlace)].timeZone,hour12:false}); }
@@ -584,6 +713,7 @@ gallery.addEventListener("pointerenter",()=>{hover=null;dirty=true;start();});
 
 document.documentElement.toggleAttribute("data-reduced", motion.matches);
 document.documentElement.classList.add("motion-ready");
+initMarquee();
 resize();
 Promise.all([document.fonts.load('800 100px Poppins'),document.fonts.load('12px "Space Mono"')]).then(() => { lastGeometry = ""; resize(); }).catch(() => {dirty = true; start();});
 

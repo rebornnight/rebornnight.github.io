@@ -2,56 +2,42 @@
 import { globeLocations } from "../config/globe-locations";
 import { siteConfig } from "../config/site";
 import Header from "./Header.astro";
-import WireframeGlobe from "./WireframeGlobe.astro";
 import { HERO_PORTRAIT } from "../data/hero-portrait";
 ---
 
     <a class="skip" href="#current">Skip to current chapter</a>
     <Header home />
       <section class="journey" data-journey aria-labelledby="journey-title">
-        <span class="current-anchor" id="current" aria-hidden="true"></span>
+        <span class="current-anchor" data-screen-stop id="current" aria-hidden="true"></span>
         <div class="stage" data-stage>
           <div class="opening" data-opening>
-            <div class="hero-portrait-wrap" data-hero-portrait-wrap>
-              <img class="hero-portrait" src={HERO_PORTRAIT} alt="rebornnight portrait" fetchpriority="high" decoding="async" draggable="false" />
-            </div>
+            <img class="hero-portrait" src={HERO_PORTRAIT} alt="rebornnight portrait" fetchpriority="high" decoding="async" draggable="false" />
             <h1 id="journey-title" class="sr-only">rebornnight: born in 2007, exploring life beyond school through personal experiments with AI</h1>
-            <div class="hero-marquee" data-hero-marquee aria-hidden="true" data-preserve-language>
-              <div class="hero-marquee-track" data-hero-marquee-track>
-                <span class="hero-marquee-group" data-hero-marquee-group>
-                  <span class="hero-marquee-phrase">rebornnight<span class="hero-marquee-dash">—</span></span>
-                  <span class="hero-marquee-phrase">rebornnight<span class="hero-marquee-dash">—</span></span>
-                </span>
-              </div>
-            </div>
+            <div class="hero-marquee" aria-hidden="true" data-preserve-language><div class="hero-marquee-track"><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span></div></div>
             <div class="hero-role" data-preserve-language>
-              <svg class="hero-role-arrow" data-hero-role-arrow viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 10v8H10"/></svg>
+              <svg class="hero-role-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 10v8H10"/></svg>
               <p>AI Builder<br />Student &amp; Explorer</p>
             </div>
-            <button class="hero-globe" type="button" data-globe-trigger aria-label="Jump to interactive globe">
-              <WireframeGlobe class="hero-globe-ring" />
-            </button>
+            <svg class="hero-globe-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="32" cy="32" r="29"/><ellipse cx="32" cy="32" rx="29" ry="29"><animate attributeName="rx" values="29;0;29" dur="5s" begin="0.0s" repeatCount="indefinite"/></ellipse><ellipse cx="32" cy="32" rx="29" ry="29"><animate attributeName="rx" values="29;0;29" dur="5s" begin="-1.25s" repeatCount="indefinite"/></ellipse><ellipse cx="32" cy="32" rx="29" ry="29"><animate attributeName="rx" values="29;0;29" dur="5s" begin="-2.5s" repeatCount="indefinite"/></ellipse><ellipse cx="32" cy="32" rx="29" ry="29"><animate attributeName="rx" values="29;0;29" dur="5s" begin="-3.75s" repeatCount="indefinite"/></ellipse><path d="M3 32h58M7.5 18h49M7.5 46h49"/></svg>
           </div>
-          <div class="world-stage" data-screen-stop data-world-stage>
-            <canvas class="earth" data-earth aria-hidden="true"></canvas>
-            <div class="globe-input" data-globe-input role="img" tabindex="-1" aria-label="Interactive globe: hover or touch for coordinates; drag within the globe or use the arrow keys to rotate"></div>
-            <div class="world-copy" data-world-copy>
-              <div class="world-title"><h2 class="world-title-en" lang="en" aria-label="An ongoing experiment in the real world"><span class="title-line" aria-hidden="true"><span>An</span> <span>ongoing</span></span><span class="title-line" aria-hidden="true">experiment</span><span class="title-line" aria-hidden="true"><span>in</span> <span>the</span> <span>real</span></span><span class="title-line" aria-hidden="true">world</span></h2><h2 class="world-title-zh" lang="zh-CN"><span>一场持续进行的</span><span>真实世界</span><span>实验</span></h2></div>
-              <div class="world-time"><span>LOCAL TIME: <b data-world-clock>--:--:--</b></span><span>TIME ZONE: <b>UTC+08:00</b></span></div>
-              {globeLocations.map((place, index) => <button class="map-pin" data-pin={index} type="button" aria-label={`Open ${place.name} notes`} aria-expanded="false" aria-controls="place-gallery"><i></i><span>{place.name}</span></button>)}
-              <div class="world-intro" data-world-intro><p class="intro-english" lang="en">I’m rebornnight, exploring the world with AI. Learning in public, building something real.</p><a class="world-now" href={siteConfig.kosx.url} target="_blank" rel="noopener noreferrer" lang="en"><span>Now at</span><img src="/kosx-logo-black.png" alt={siteConfig.kosx.name} width="2350" height="397" loading="lazy" decoding="async" /></a><div class="place-index" lang="en" aria-label="Places">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-controls="place-gallery">{place.english}</button>)}</div></div>
-              <section class="place-gallery" id="place-gallery" data-gallery hidden aria-labelledby="gallery-title">
-                <header><div><span data-gallery-english>Chongqing</span><h3 id="gallery-title" data-gallery-title>Chongqing</h3></div><button type="button" data-gallery-close aria-label="Close place notes">×</button></header>
-                <div class="photo-deck" data-photo-deck>
-                  <div class="photo-back back-two" aria-hidden="true"></div><div class="photo-back back-one" aria-hidden="true"></div>
-                  <div class="photo-front" data-photo-front><img data-gallery-image hidden alt="" /><div class="photo-placeholder" data-photo-placeholder><span data-photo-city>CHONGQING</span><strong>ON THE MAP</strong><span class="place-coordinates" data-place-coordinates></span><small>Photos to come.</small></div></div>
-                </div>
-                <footer data-photo-footer><span data-photo-count aria-live="polite"></span><div data-photo-controls><button type="button" data-photo-prev aria-label="Previous photo">←</button><button type="button" data-photo-next aria-label="Next photo">→</button></div></footer>
-                <div class="gallery-places" aria-label="Choose a place">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-pressed="false">{place.name}</button>)}</div>
-              </section>
-              <output class="globe-readout" data-readout aria-label="Globe coordinates"><span>LAT <b data-hover-lat>—</b></span><span>LON <b data-hover-lon>—</b></span></output>
-              <p class="map-status" data-map-status hidden role="status"></p>
-            </div>
+          <canvas class="earth" data-earth aria-hidden="true"></canvas>
+          <div class="globe-input" data-globe-input role="img" tabindex="-1" aria-label="Interactive globe: hover or touch for coordinates; drag within the globe or use the arrow keys to rotate"></div>
+          <div class="world-copy" data-world-copy>
+            <div class="world-title"><h2 class="world-title-en" lang="en" aria-label="An ongoing experiment in the real world"><span class="title-line" aria-hidden="true"><span>An</span> <span>ongoing</span></span><span class="title-line" aria-hidden="true">experiment</span><span class="title-line" aria-hidden="true"><span>in</span> <span>the</span> <span>real</span></span><span class="title-line" aria-hidden="true">world</span></h2><h2 class="world-title-zh" lang="zh-CN"><span>一场持续进行的</span><span>真实世界</span><span>实验</span></h2></div>
+            <div class="world-time"><span>LOCAL TIME: <b data-world-clock>--:--:--</b></span><span>TIME ZONE: <b>UTC+08:00</b></span></div>
+            {globeLocations.map((place, index) => <button class="map-pin" data-pin={index} type="button" aria-label={`Open ${place.name} notes`} aria-expanded="false" aria-controls="place-gallery"><i></i><span>{place.name}</span></button>)}
+            <div class="world-intro" data-world-intro><p class="intro-english" lang="en">I’m rebornnight, exploring the world with AI. Learning in public, building something real.</p><a class="world-now" href={siteConfig.kosx.url} target="_blank" rel="noopener noreferrer" lang="en"><span>Now at</span><img src="/kosx-logo-black.png" alt={siteConfig.kosx.name} width="2350" height="397" loading="lazy" decoding="async" /></a><div class="place-index" lang="en" aria-label="Places">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-controls="place-gallery">{place.english}</button>)}</div></div>
+            <section class="place-gallery" id="place-gallery" data-gallery hidden aria-labelledby="gallery-title">
+              <header><div><span data-gallery-english>Chongqing</span><h3 id="gallery-title" data-gallery-title>Chongqing</h3></div><button type="button" data-gallery-close aria-label="Close place notes">×</button></header>
+              <div class="photo-deck" data-photo-deck>
+                <div class="photo-back back-two" aria-hidden="true"></div><div class="photo-back back-one" aria-hidden="true"></div>
+                <div class="photo-front" data-photo-front><img data-gallery-image hidden alt="" /><div class="photo-placeholder" data-photo-placeholder><span data-photo-city>CHONGQING</span><strong>ON THE MAP</strong><span class="place-coordinates" data-place-coordinates></span><small>Photos to come.</small></div></div>
+              </div>
+              <footer data-photo-footer><span data-photo-count aria-live="polite"></span><div data-photo-controls><button type="button" data-photo-prev aria-label="Previous photo">←</button><button type="button" data-photo-next aria-label="Next photo">→</button></div></footer>
+              <div class="gallery-places" aria-label="Choose a place">{globeLocations.map((place, index) => <button type="button" data-location={index} aria-pressed="false">{place.name}</button>)}</div>
+            </section>
+            <output class="globe-readout" data-readout aria-label="Globe coordinates"><span>LAT <b data-hover-lat>—</b></span><span>LON <b data-hover-lon>—</b></span></output>
+            <p class="map-status" data-map-status hidden role="status"></p>
           </div>
         </div>
       </section>
@@ -60,6 +46,7 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
 <style>
   @font-face { font-family: "Chivo Mono"; src: url("/fonts/chivo-mono-400-latin.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
   @font-face { font-family: "Chivo Mono"; src: url("/fonts/chivo-mono-500-latin.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+  /* Use an installed original face when available; web embedding awaits a licensed asset. */
   @font-face { font-family: "World Haas"; src: local("Neue Haas Grotesk Text Pro Bold"), local("NHaasGroteskTXPro-75Bd"); font-weight: 700; font-style: normal; font-display: swap; }
   @font-face { font-family: "Space Mono"; src: url("/fonts/spacemono-400-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; }
   :global(html) { background: var(--paper); scroll-behavior: auto; }
@@ -68,44 +55,107 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
   :global(button) { color: inherit; }
   .skip { position: fixed; z-index: 100; top: 10px; left: 20px; padding: 12px; background: var(--paper); transform: translateY(-160%); }
   .skip:focus { transform: none; }
-  .journey { position: relative; }
-  .stage { position: relative; overflow: clip; isolation: isolate; }
-  .opening { position: relative; height: 100svh; min-height: 540px; z-index: 2; overflow: clip; background: #a9a9a9; contain: layout paint; }
-  .hero-portrait-wrap { position: absolute; inset: 0; pointer-events: none; will-change: transform; transform: translate3d(0, 0, 0); }
-  .hero-portrait { --portrait-scale: 1.1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; transform: scale(var(--portrait-scale)); pointer-events: none; user-select: none; will-change: transform; animation: hero-portrait-in 1.4s cubic-bezier(.22,1,.36,1) both; }
-  @keyframes hero-portrait-in { from { transform: scale(calc(var(--portrait-scale) * 1.1)); } to { transform: scale(var(--portrait-scale)); } }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-  /* Full-bleed horizontal marquee driven off-main-thread on the GPU compositor
-     via Web Animations API (playbackRate adjusted on scroll). */
-  .hero-marquee { position: absolute; z-index: 3; left: 0; right: 0; bottom: 18svh; overflow-x: clip; overflow-y: visible; color: #fdfdfd; pointer-events: none; contain: layout style; }
-  .hero-marquee-track { display: flex; width: max-content; transform: translate3d(0, 0, 0); will-change: transform; backface-visibility: hidden; }
-  .hero-marquee-group { display: flex; align-items: baseline; flex-shrink: 0; }
-  .hero-marquee-phrase { display: inline-flex; align-items: baseline; flex-shrink: 0; padding-right: clamp(28px, 3vw, 54px); font: 500 clamp(140px, 16.5vw, 280px)/1.18 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.03em; white-space: nowrap; }
-  .hero-marquee-dash { display: inline-block; margin-left: clamp(24px, 2.6vw, 48px); font-weight: 400; }
-
-  .hero-role { position: absolute; z-index: 4; left: 4%; bottom: 5.5svh; color: #fdfdfd; pointer-events: none; }
-  .hero-role-arrow { width: 26px; height: 26px; display: block; margin-bottom: 30px; will-change: transform; transform: translate3d(0, 0, 0); }
-  .hero-role p { margin: 0; font: 400 clamp(19px, 1.7vw, 27px)/1.35 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; }
-
-  .hero-globe { position: absolute; z-index: 4; right: 4%; bottom: 5.5svh; width: clamp(46px, 3.8vw, 58px); height: clamp(46px, 3.8vw, 58px); padding: 0; border: 0; background: transparent; color: #fdfdfd; display: grid; place-items: center; border-radius: 50%; cursor: pointer; transition: transform .25s ease; }
-  .hero-globe:hover { transform: scale(1.08); }
-  .hero-globe:focus-visible { outline: 2px solid #fdfdfd; outline-offset: 4px; }
-
-  .world-stage { position: relative; height: 100svh; z-index: 1; overflow: hidden; }
+  .journey { position: relative; height: 225svh; }
+  .current-anchor { position: absolute; top: calc(100% - 100svh); }
+  .stage { position: sticky; top: 0; height: 100svh; overflow: clip; isolation: isolate; }
+  .opening { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  .text-field { position: absolute; inset: 0; width: 100%; height: 100%; contain: strict; }
+  .static-name { position: absolute; top: 37%; left: 4%; font: 800 13.5vw/1 "Poppins", var(--sans); letter-spacing: -.06em; color: #d6d6d6; }
+  :global(.has-field) .static-name { display: none; }
   h1 { margin: 0; font-weight: 400; }
   .earth { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; contain: strict; }
-  .globe-input { position: absolute; z-index: 2; border-radius: 50%; clip-path: circle(50%); pointer-events: auto; touch-action: pan-y; cursor: grab; }
+  .globe-input { position: absolute; z-index: 1; border-radius: 50%; clip-path: circle(50%); pointer-events: none; touch-action: pan-y; cursor: grab; }
   .world-copy a, .world-copy button { pointer-events: auto; }
-  .world-copy { --world-left: max(10.5%, calc(3% + 132px)); position: absolute; inset: 0; z-index: 3; opacity: 1; pointer-events: none; }
+  .world-copy { --world-left: max(10.5%, calc(3% + 132px)); position: absolute; inset: 0; z-index: 3; opacity: 0; pointer-events: none; will-change: opacity; }
   .world-title { position: absolute; left: var(--world-left); top: 4%; width: 43%; }
   .world-title h2 { font-size: clamp(32px, 4.5vw, 74px); line-height: 1.15; letter-spacing: -.06em; font-weight: 500; margin: 0; }
   @media(max-width: 900px) {
     .world-title { top: 14%; }
   }
   @media(max-width: 600px) {
+    .journey { height: 205svh; }
     .world-title { left: 6%; }
   }
+  @media(prefers-reduced-motion: reduce) {
+    .journey { height: auto; } .stage { position: relative; height: 165svh; }
+    .opening { height: 80svh; }
+    .earth { top: 80svh; height: 85svh; } .world-copy { top: 80svh; height: 85svh; opacity: 1; }
+  }
+  :global(html[data-reduced]) .journey { height: auto; }
+  :global(html[data-reduced]) .stage { position: relative; height: 165svh; }
+  :global(html[data-reduced]) .opening { height: 80svh; }
+  :global(html[data-reduced]) .earth { top: 80svh; height: 85svh; }
+  :global(html[data-reduced]) .world-copy { top: 80svh; height: 85svh; opacity: 1; }
+  :global(html:not(.motion-ready)) .world-copy { opacity: 1; }
+  :global(html:not(.motion-ready)) .journey { height: auto; }
+  :global(html:not(.motion-ready)) .stage { position: relative; height: 180svh; }
+  :global(html:not(.motion-ready)) .opening { height: 85svh; }
+  :global(html:not(.motion-ready)) .world-copy { top: 90svh; height: 90svh; }
+  .hero-words {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  /* 实心细体大字（小字文字场压在它上面） */
+  .hero-word {
+    position: absolute;
+    font-family: "Poppins", var(--sans);
+    font-weight: 400;
+    line-height: .9;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+    color: var(--ink);
+    will-change: transform, opacity;
+  }
+
+  .word-ai { top: 7%; left: 1.5%; font-size: clamp(5rem, 11vw, 10rem); }
+  .word-experiment { top: 30%; left: 26%; font-size: clamp(4.2rem, 9.5vw, 8.6rem); }
+  .word-beta { top: 60%; left: 1%; font-size: clamp(4rem, 9vw, 8.2rem); }
+  .word-world { top: 48%; right: 4%; font-size: clamp(4rem, 9vw, 8.2rem); }
+  .word-07 { top: 76%; left: 47%; font-size: clamp(4.2rem, 9.5vw, 8.6rem); }
+
+  /* 入场：每个词切成水平条，错峰从左揭示（复刻 2xa 的 printer 打印效果） */
+  @property --strip-reveal {
+    syntax: "<percentage>";
+    inherits: false;
+    initial-value: -3%;
+  }
+  :global(.hero-word .sizer) { visibility: hidden; }
+  :global(.hero-word .strip) {
+    position: absolute;
+    inset: 0;
+    clip-path: inset(var(--st, 0%) var(--strip-reveal) var(--sb, 0%) -3%);
+  }
+  :global(.js:not([data-reduced]) .hero-word .strip) {
+    --strip-reveal: 103%;
+    animation: strip-in .8s cubic-bezier(.22, 1, .36, 1) forwards;
+    animation-delay: calc(var(--wd, 0s) + var(--sd, 0s));
+  }
+  .word-experiment { --wd: .12s; }
+  .word-beta { --wd: .2s; }
+  .word-world { --wd: .28s; }
+  .word-07 { --wd: .36s; }
+  @keyframes strip-in { to { --strip-reveal: -3%; } }
+
+
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .text-field { z-index: 2; }
+  .hero-clock { position: absolute; z-index: 3; top: 20px; left: 50%; transform: translateX(-50%); font: .74rem var(--mono); letter-spacing: .05em; }
+  .hero-meta { position: absolute; z-index: 3; right: 24px; bottom: 16px; left: 24px; display: flex; align-items: center; gap: 16px; color: #767676; font: .68rem var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+  .hero-meta-center { margin-inline: auto; }
+  .hero-scroll { color: var(--accent-strong); font-weight: 700; pointer-events: auto; }
+  @media(max-width: 700px) {
+    .word-ai { top: max(5%, 64px); left: 3%; font-size: 13.5vw; }
+    .word-experiment { top: 20%; left: 15%; font-size: 11.5vw; }
+    .word-beta { top: 42%; left: 2%; font-size: 11vw; }
+    .word-world { top: 60%; right: 2%; left: auto; font-size: 11vw; }
+    .word-07 { top: 78%; left: 44%; right: auto; bottom: auto; font-size: 11.5vw; }
+    .hero-clock, .hero-meta-center { display: none; }
+    .hero-meta { right: 16px; left: 16px; justify-content: flex-end; }
+  }
+  @media(prefers-reduced-motion: reduce) { :global(.hero-word .strip) { animation: none !important; --strip-reveal: -3% !important; } }
   .globe-readout { position: absolute; left: var(--world-left); bottom: 14%; display: grid; gap: 6px; color: #727272; font: clamp(12px, .9vw, 17px)/1.5 "Chivo Mono", var(--mono); font-variant-numeric: tabular-nums; }
   .globe-readout span { display: grid; grid-template-columns: 3ch max-content; column-gap: 1ch; }
   .globe-readout b { font-weight: 400; color: #252525; }
@@ -168,6 +218,8 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
   .place-gallery footer button { font-size: 18px; border: 0; background: none; padding: 8px 10px; cursor: pointer; }
   .gallery-places { margin-top: 5px; }
   @media(min-width: 1100px) {
+    /* The Poppins brand dot sits 113px after the navigation's 3% inset.
+       Mirror the horizontal insets for the two opposing text blocks. */
     .world-copy { --title-edge: calc(3% + 81px); --title-inset: 50px; }
     .world-title { left: var(--title-edge); top: var(--title-inset); }
     .world-intro { left: auto; right: var(--title-edge); bottom: max(20px, 2.5svh); }
@@ -187,23 +239,75 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
     .stage.gallery-open .earth { opacity: .45; } .earth { transition: opacity .3s; }
   }
   :global(html[data-reduced]) .now-arrow { transition: none; }
-  @media(prefers-reduced-motion: reduce) { .map-pin i, .earth, .now-arrow, .hero-portrait { transition: none; animation: none !important; } }
-  :global(html[data-reduced]) .hero-portrait { animation: none !important; }
+  @media(prefers-reduced-motion: reduce) { .map-pin i, .earth, .now-arrow { transition: none; } }
 
-  @media(max-width: 759px) {
-    .hero-portrait { --portrait-scale: 1.32; object-position: center 12%; }
-    .hero-marquee { bottom: 23.5svh; }
-    .hero-marquee-phrase { font-size: 32vw; padding-right: 7vw; }
-    .hero-marquee-dash { margin-left: 6vw; }
-    .hero-role { left: 6%; bottom: 6.5svh; }
-    .hero-role-arrow { width: 22px; height: 22px; margin-bottom: 24px; }
-    .hero-role p { font-size: 23px; }
-    .hero-globe { right: 6%; bottom: 6.5svh; width: 46px; height: 46px; }
-    .world-now img { height: 17px; }
-  }
+  /* Selected from 7-an/lab: five-word placement, scanning reveal and quiet Now line. */
+/* Original five-word composition and pointer-led index. */
+.opening .hero-words{display:block;z-index:2}
+.opening .hero-word{font-weight:500;color:var(--ink);letter-spacing:-.065em;line-height:.98}
+.opening .word-ai{top:12%;left:5.2%;font-size:clamp(64px,9vw,144px)}
+.opening .word-experiment{top:29%;left:33%;font-size:clamp(64px,9vw,144px)}
+.opening .word-beta{top:54%;left:7%;font-size:clamp(64px,9vw,144px)}
+.opening .word-world{top:48%;right:5%;font-size:clamp(64px,9vw,144px);color:var(--accent)}
+.opening .word-07{top:74%;left:49%;font-size:clamp(64px,9vw,144px)}
+.opening canvas.text-field{opacity:.78}
+.opening .text-overprint { position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none; animation:overprint-in .8s ease 1.3s both; }
+@keyframes overprint-in { from { opacity:0; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .opening .text-overprint { display:none; } }
+:global(html[data-reduced]) .opening .text-overprint { display:none; }
+:global(.opening .hero-word .strip){text-shadow:.02em 0 0 #fdfdfd}
+:global(.opening .hero-word .strip:nth-child(3)){color:var(--accent)}
+.hero-scanline{position:absolute;z-index:3;inset:0;pointer-events:none;opacity:var(--hero-fade,1);overflow:hidden}
+.hero-scanline::after{content:'';position:absolute;left:0;right:0;top:-8%;height:7%;background:linear-gradient(transparent,#3164ff09 80%,#3164ff45);animation:display-scan 9s cubic-bezier(.2,.6,.2,1) infinite}
+@keyframes display-scan{0%{transform:translateY(0);opacity:0}5%{opacity:.7}27%{transform:translateY(1600%);opacity:.25}28%,100%{transform:translateY(1600%);opacity:0}}
 
+  .hero-meta { color: #6b6b6b; font-size: 12px; }
+  .hero-clock { font-size: 12px; }
+  .hero-scroll { font-size: 12px; padding: 14px 10px; margin: -14px -10px; }
+  .opening::after { content: ""; position: absolute; inset: auto 0 0; height: 190px; background: linear-gradient(to top, var(--paper) 12%, #fdfdfdb8 55%, transparent); pointer-events: none; z-index: 2; opacity: var(--hero-fade, 1); }
   .world-intro { display: grid; justify-items: end; }
   .world-now { margin-top: 16px; gap: 9px; }
   .world-now > span { font-size: 13px; letter-spacing: 0; color: #6b6b6b; }
   .world-now img { height: 19px; max-width: 116px; object-fit: contain; }
+  @media(max-width:759px) {
+    .opening .word-ai { top:17%; left:6%; font-size:15vw; }
+    .opening .word-experiment { top:32%; left:29%; font-size:15vw; }
+    .opening .word-beta { top:49%; left:6%; font-size:15vw; }
+    .opening .word-world { top:61%; right:7%; font-size:15vw; }
+    .opening .word-07 { top:73%; left:14%; font-size:15vw; }
+    .opening::after { height:150px; }
+    .world-now img { height:17px; }
+  }
+  @media(prefers-reduced-motion:reduce) { .hero-scanline { display:none; } }
+  :global(html[data-reduced]) .hero-scanline { display:none; }
+  :global(.hero-signal) { position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none; opacity:var(--hero-fade,1); }
+
+  /* Dennis-style portrait opening: full-bleed photo, scrolling name marquee,
+     role line bottom-left, wireframe globe bottom-right. The whole opening
+     slides up on scroll (see updateScene) to reveal the globe stage. */
+  .opening { background: #a9a9a9; overflow: clip; contain: layout paint; will-change: transform; backface-visibility: hidden; }
+  .opening::after { display: none; }
+  .hero-portrait { --portrait-scale: 1.1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; animation: hero-portrait-in 1.4s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes hero-portrait-in { from { transform: scale(calc(var(--portrait-scale) * 1.1)); } to { transform: scale(var(--portrait-scale)); } }
+  .hero-marquee { position: absolute; left: 0; right: 0; bottom: 19svh; overflow: hidden; color: #fdfdfd; pointer-events: none; }
+  .hero-marquee-track { display: flex; width: max-content; padding-bottom: .16em; margin-bottom: -.16em; animation: hero-marquee 15s linear infinite; will-change: transform; backface-visibility: hidden; }
+  .hero-marquee-track span { font: 500 clamp(150px, 17.5vw, 300px)/1.05 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.03em; white-space: nowrap; }
+  @keyframes hero-marquee { from { transform: translate3d(0,0,0); } to { transform: translate3d(-50%,0,0); } }
+  .hero-role { position: absolute; left: 4%; bottom: 5.5svh; color: #fdfdfd; }
+  .hero-role-arrow { width: 26px; height: 26px; display: block; margin-bottom: 34px; }
+  .hero-role p { margin: 0; font: 400 clamp(19px, 1.7vw, 27px)/1.35 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; }
+  .hero-globe-icon { position: absolute; right: 4%; bottom: 5.5svh; width: clamp(54px, 4.4vw, 68px); height: auto; color: #fdfdfd; }
+    @media(max-width: 759px) {
+    .hero-portrait { --portrait-scale: 1.32; object-position: center 12%; }
+    .hero-marquee { bottom: 25svh; }
+    .hero-marquee-track span { font-size: 33vw; }
+    .hero-role { left: 6%; bottom: 6.5svh; }
+    .hero-role p { font-size: 24px; }
+    .hero-globe-icon { right: 6%; bottom: 6.5svh; width: 58px; }
+  }
+  .opening.is-scrolling .hero-marquee-track { animation-play-state: paused; }
+  @media(prefers-reduced-motion: reduce) {
+    .hero-portrait, .hero-marquee-track { animation: none !important; }
+  }
+  :global(html[data-reduced]) .hero-portrait, :global(html[data-reduced]) .hero-marquee-track { animation: none !important; }
 </style>

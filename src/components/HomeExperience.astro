@@ -2,6 +2,7 @@
 import { globeLocations } from "../config/globe-locations";
 import { siteConfig } from "../config/site";
 import Header from "./Header.astro";
+import WireframeGlobe from "./WireframeGlobe.astro";
 import { HERO_PORTRAIT } from "../data/hero-portrait";
 ---
 
@@ -13,12 +14,12 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
           <div class="opening" data-opening>
             <img class="hero-portrait" src={HERO_PORTRAIT} alt="rebornnight portrait" fetchpriority="high" decoding="async" draggable="false" />
             <h1 id="journey-title" class="sr-only">rebornnight: born in 2007, exploring life beyond school through personal experiments with AI</h1>
-            <div class="hero-marquee" aria-hidden="true" data-preserve-language><div class="hero-marquee-track"><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span></div></div>
+            <div class="hero-marquee" aria-hidden="true" data-preserve-language><div class="hero-marquee-track" data-marquee-track><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span></div></div>
             <div class="hero-role" data-preserve-language>
               <svg class="hero-role-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 10v8H10"/></svg>
               <p>AI Builder<br />Student &amp; Explorer</p>
             </div>
-            <svg class="hero-globe-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="32" cy="32" r="29"/><ellipse cx="32" cy="32" rx="29" ry="29"><animate attributeName="rx" values="29;0;29" dur="5s" begin="0.0s" repeatCount="indefinite"/></ellipse><ellipse cx="32" cy="32" rx="29" ry="29"><animate attributeName="rx" values="29;0;29" dur="5s" begin="-1.25s" repeatCount="indefinite"/></ellipse><ellipse cx="32" cy="32" rx="29" ry="29"><animate attributeName="rx" values="29;0;29" dur="5s" begin="-2.5s" repeatCount="indefinite"/></ellipse><ellipse cx="32" cy="32" rx="29" ry="29"><animate attributeName="rx" values="29;0;29" dur="5s" begin="-3.75s" repeatCount="indefinite"/></ellipse><path d="M3 32h58M7.5 18h49M7.5 46h49"/></svg>
+            <div class="hero-globe-icon" aria-hidden="true"><WireframeGlobe /></div>
           </div>
           <canvas class="earth" data-earth aria-hidden="true"></canvas>
           <div class="globe-input" data-globe-input role="img" tabindex="-1" aria-label="Interactive globe: hover or touch for coordinates; drag within the globe or use the arrow keys to rotate"></div>
@@ -186,7 +187,7 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
   .world-intro .place-index button { font-size: clamp(12px, .95vw, 16px); font-weight: 500; }
   .place-index button, .gallery-places button { border: 0; border-bottom: 1px solid #bcbcbc; background: none; padding: 5px 0; font-size: 11px; cursor: pointer; }
   .gallery-places button[aria-pressed="true"] { color: #e43c32; border-color: currentColor; }
-  .map-pin { position: absolute; z-index: 2; width: 28px; height: 28px; padding: 0; transform: translate(-50%,-50%); border: 0; background: transparent; cursor: pointer; visibility: hidden; }
+  .map-pin { position: absolute; left: 0; top: 0; z-index: 2; width: 28px; height: 28px; padding: 0; transform: translate3d(0, 0, 0) translate(-50%, -50%); will-change: transform; border: 0; background: transparent; cursor: pointer; visibility: hidden; }
   .map-pin i { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #ef3c32; top: 10px; left: 10px; box-shadow: 0 0 0 3px #fdfdfd66; transition: transform .2s; }
   .map-pin:hover i, .map-pin[aria-expanded="true"] i { transform: scale(1.45); }
   .map-pin span { position: absolute; top: 15px; left: 23px; padding: 7px 9px; font: 10px var(--sans); white-space: nowrap; pointer-events: auto; }
@@ -289,23 +290,24 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
   .opening::after { display: none; }
   .hero-portrait { --portrait-scale: 1.1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; animation: hero-portrait-in 1.4s cubic-bezier(.22,1,.36,1) both; }
   @keyframes hero-portrait-in { from { transform: scale(calc(var(--portrait-scale) * 1.1)); } to { transform: scale(var(--portrait-scale)); } }
-  .hero-marquee { position: absolute; left: 0; right: 0; bottom: 19svh; overflow: hidden; color: #fdfdfd; pointer-events: none; }
-  .hero-marquee-track { display: flex; width: max-content; padding-bottom: .16em; margin-bottom: -.16em; animation: hero-marquee 15s linear infinite; will-change: transform; backface-visibility: hidden; }
-  .hero-marquee-track span { font: 500 clamp(150px, 17.5vw, 300px)/1.05 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.03em; white-space: nowrap; }
+  .hero-marquee { position: absolute; left: 0; right: 0; bottom: 18svh; overflow-x: clip; overflow-y: visible; color: #fdfdfd; pointer-events: none; }
+  .hero-marquee-track { display: flex; width: max-content; animation: hero-marquee 30s linear infinite; will-change: transform; backface-visibility: hidden; }
+  .hero-marquee-track span { display: inline-block; padding-bottom: .04em; font: 500 clamp(150px, 17.5vw, 300px)/1.18 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.03em; white-space: nowrap; }
   @keyframes hero-marquee { from { transform: translate3d(0,0,0); } to { transform: translate3d(-50%,0,0); } }
   .hero-role { position: absolute; left: 4%; bottom: 5.5svh; color: #fdfdfd; }
   .hero-role-arrow { width: 26px; height: 26px; display: block; margin-bottom: 34px; }
   .hero-role p { margin: 0; font: 400 clamp(19px, 1.7vw, 27px)/1.35 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; }
-  .hero-globe-icon { position: absolute; right: 4%; bottom: 5.5svh; width: clamp(54px, 4.4vw, 68px); height: auto; color: #fdfdfd; }
-    @media(max-width: 759px) {
+  .hero-globe-icon { position: absolute; right: 4%; bottom: 5.5svh; width: clamp(54px, 4.4vw, 68px); aspect-ratio: 1; color: #fdfdfd; }
+  .opening.is-offscreen :global(.wire-globe-wrap),
+  .opening.is-offscreen :global(.wire-globe-wrap i) { animation-play-state: paused; }
+  @media(max-width: 759px) {
     .hero-portrait { --portrait-scale: 1.32; object-position: center 12%; }
-    .hero-marquee { bottom: 25svh; }
+    .hero-marquee { bottom: 24svh; }
     .hero-marquee-track span { font-size: 33vw; }
     .hero-role { left: 6%; bottom: 6.5svh; }
     .hero-role p { font-size: 24px; }
     .hero-globe-icon { right: 6%; bottom: 6.5svh; width: 58px; }
   }
-  .opening.is-scrolling .hero-marquee-track { animation-play-state: paused; }
   @media(prefers-reduced-motion: reduce) {
     .hero-portrait, .hero-marquee-track { animation: none !important; }
   }

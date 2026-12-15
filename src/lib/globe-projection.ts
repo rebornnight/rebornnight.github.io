@@ -35,11 +35,11 @@ export function unprojectGlobe(x: number, y: number, rotation: number, tilt = IN
 
 // Use spherical clipping before projection: horizon crossings must be joined on
 // the limb, never by a straight screen-space chord through the visible globe.
-export function createGlobeProjection() {
+export function createGlobeProjection(precision = .8) {
   return geoProjection((lambda: number, phi: number): [number, number] => {
     const scale = IMAGE_SCALE / (CAMERA_DISTANCE - Math.cos(phi) * Math.cos(lambda));
     return [Math.cos(phi) * Math.sin(lambda) * scale, Math.sin(phi) * scale];
-  }).clipAngle(Math.acos(1 / CAMERA_DISTANCE) / RAD).precision(.2);
+  }).clipAngle(Math.acos(1 / CAMERA_DISTANCE) / RAD).precision(precision);
 }
 
 export function prepareGlobePolygons(geometry: Polygon | MultiPolygon): Polygon[] {

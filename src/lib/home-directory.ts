@@ -43,15 +43,19 @@ export function initHomeDirectory() {
   const warmImages = () => {
     preview.querySelectorAll<HTMLImageElement>("img").forEach(image => { image.loading = "eager"; });
   };
+  let directoryVisible = !("IntersectionObserver" in window);
+  let imagesWarmed = false;
   if ("IntersectionObserver" in window) {
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { warmImages(); observer.disconnect(); }
-    }, { rootMargin: "240px" });
+      directoryVisible = entries[entries.length - 1].isIntersecting;
+      if (directoryVisible && !imagesWarmed) { imagesWarmed = true; warmImages(); }
+      if (!directoryVisible && active) hide();
+    }, { rootMargin: "240px 0px" });
     observer.observe(root);
   }
   const syncHover = () => {
     hoverFrame = 0;
-    if (!desktop.matches || document.hidden) { hide(); return; }
+    if (!directoryVisible || !desktop.matches || document.hidden) { if (active) hide(); return; }
     const hit = pointer ? document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLElement>("[data-directory-peek]") : null;
     const hovered = hit && rows.includes(hit as HTMLAnchorElement) ? hit : null;
     const focused = rows.find(row => row.matches(":focus-visible"));

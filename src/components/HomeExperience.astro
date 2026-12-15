@@ -12,7 +12,9 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
         <span class="current-anchor" id="current" aria-hidden="true"></span>
         <div class="stage" data-stage>
           <div class="opening" data-opening>
-            <img class="hero-portrait" src={HERO_PORTRAIT} alt="rebornnight portrait" fetchpriority="high" decoding="async" draggable="false" />
+            <div class="hero-portrait-wrap" data-hero-portrait-wrap>
+              <img class="hero-portrait" src={HERO_PORTRAIT} alt="rebornnight portrait" fetchpriority="high" decoding="async" draggable="false" />
+            </div>
             <h1 id="journey-title" class="sr-only">rebornnight: born in 2007, exploring life beyond school through personal experiments with AI</h1>
             <div class="hero-marquee" data-hero-marquee aria-hidden="true" data-preserve-language>
               <div class="hero-marquee-track" data-hero-marquee-track>
@@ -23,7 +25,7 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
               </div>
             </div>
             <div class="hero-role" data-preserve-language>
-              <svg class="hero-role-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 10v8H10"/></svg>
+              <svg class="hero-role-arrow" data-hero-role-arrow viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 10v8H10"/></svg>
               <p>AI Builder<br />Student &amp; Explorer</p>
             </div>
             <button class="hero-globe" type="button" data-globe-trigger aria-label="Jump to interactive globe">
@@ -69,24 +71,24 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
   .journey { position: relative; }
   .stage { position: relative; overflow: clip; isolation: isolate; }
   .opening { position: relative; height: 100svh; min-height: 540px; z-index: 2; overflow: clip; background: #a9a9a9; contain: layout paint; }
-  .hero-portrait { --portrait-scale: 1.1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; transform: translate3d(0, var(--hero-portrait-y, 0px), 0) scale(var(--portrait-scale)); pointer-events: none; user-select: none; will-change: transform; animation: hero-portrait-in 1.4s cubic-bezier(.22,1,.36,1) both; }
-  @keyframes hero-portrait-in { from { transform: translate3d(0, var(--hero-portrait-y, 0px), 0) scale(calc(var(--portrait-scale) * 1.1)); } to { transform: translate3d(0, var(--hero-portrait-y, 0px), 0) scale(var(--portrait-scale)); } }
+  .hero-portrait-wrap { position: absolute; inset: 0; pointer-events: none; will-change: transform; transform: translate3d(0, 0, 0); }
+  .hero-portrait { --portrait-scale: 1.1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; transform: scale(var(--portrait-scale)); pointer-events: none; user-select: none; will-change: transform; animation: hero-portrait-in 1.4s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes hero-portrait-in { from { transform: scale(calc(var(--portrait-scale) * 1.1)); } to { transform: scale(var(--portrait-scale)); } }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  /* Full-bleed horizontal marquee: clip only horizontally so descenders ("g")
-     never get clipped at the bottom edge, matching the reference proportions. */
-  .hero-marquee { position: absolute; z-index: 3; left: 0; right: 0; bottom: 18svh; overflow-x: clip; overflow-y: visible; color: #fdfdfd; pointer-events: none; }
+  /* Full-bleed horizontal marquee driven off-main-thread on the GPU compositor
+     via Web Animations API (playbackRate adjusted on scroll). */
+  .hero-marquee { position: absolute; z-index: 3; left: 0; right: 0; bottom: 18svh; overflow-x: clip; overflow-y: visible; color: #fdfdfd; pointer-events: none; contain: layout style; }
   .hero-marquee-track { display: flex; width: max-content; transform: translate3d(0, 0, 0); will-change: transform; backface-visibility: hidden; }
   .hero-marquee-group { display: flex; align-items: baseline; flex-shrink: 0; }
   .hero-marquee-phrase { display: inline-flex; align-items: baseline; flex-shrink: 0; padding-right: clamp(28px, 3vw, 54px); font: 500 clamp(140px, 16.5vw, 280px)/1.18 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.03em; white-space: nowrap; }
   .hero-marquee-dash { display: inline-block; margin-left: clamp(24px, 2.6vw, 48px); font-weight: 400; }
 
   .hero-role { position: absolute; z-index: 4; left: 4%; bottom: 5.5svh; color: #fdfdfd; pointer-events: none; }
-  .hero-role-arrow { width: 26px; height: 26px; display: block; margin-bottom: 30px; transform: translate3d(0, var(--hero-arrow-y, 0px), 0); will-change: transform; }
+  .hero-role-arrow { width: 26px; height: 26px; display: block; margin-bottom: 30px; will-change: transform; transform: translate3d(0, 0, 0); }
   .hero-role p { margin: 0; font: 400 clamp(19px, 1.7vw, 27px)/1.35 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; }
 
-  /* Reuses the exact AboutExperience CSS wireframe globe icon */
-  .hero-globe { position: absolute; z-index: 4; right: 4%; bottom: 5.5svh; width: clamp(46px, 3.8vw, 58px); height: clamp(46px, 3.8vw, 58px); padding: 0; border: 0; background: transparent; color: #fdfdfd; display: grid; place-items: center; border-radius: 50%; cursor: pointer; transition: transform .25s ease; --globe-stroke: 1.8px; }
+  .hero-globe { position: absolute; z-index: 4; right: 4%; bottom: 5.5svh; width: clamp(46px, 3.8vw, 58px); height: clamp(46px, 3.8vw, 58px); padding: 0; border: 0; background: transparent; color: #fdfdfd; display: grid; place-items: center; border-radius: 50%; cursor: pointer; transition: transform .25s ease; }
   .hero-globe:hover { transform: scale(1.08); }
   .hero-globe:focus-visible { outline: 2px solid #fdfdfd; outline-offset: 4px; }
 
@@ -196,7 +198,7 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
     .hero-role { left: 6%; bottom: 6.5svh; }
     .hero-role-arrow { width: 22px; height: 22px; margin-bottom: 24px; }
     .hero-role p { font-size: 23px; }
-    .hero-globe { right: 6%; bottom: 6.5svh; width: 46px; height: 46px; --globe-stroke: 1.6px; }
+    .hero-globe { right: 6%; bottom: 6.5svh; width: 46px; height: 46px; }
     .world-now img { height: 17px; }
   }
 

@@ -6,6 +6,8 @@ type GeoFeature = { geometry: Polygon | MultiPolygon };
 
 const stage = document.querySelector<HTMLElement>("[data-stage]")!;
 const opening = document.querySelector<HTMLElement>("[data-opening]")!;
+const portraitWrap = document.querySelector<HTMLElement>("[data-hero-portrait-wrap]");
+const roleArrow = document.querySelector<SVGSVGElement>("[data-hero-role-arrow]");
 const worldStage = document.querySelector<HTMLElement>("[data-world-stage]")!;
 const earth = document.querySelector<HTMLCanvasElement>("[data-earth]")!;
 const globeInput = document.querySelector<HTMLElement>("[data-globe-input]")!;
@@ -91,7 +93,8 @@ function renderGlobeSprite(targetR: number) {
   if (!globeSpriteCtx || targetR < 1) return false;
   const nextSpriteR = Math.max(60, Math.round(targetR));
   const nextSpriteDim = (nextSpriteR + SPRITE_PAD) * 2;
-  const lonBucket = (Math.round(longitude * 3) / 3).toFixed(2);
+  // Sub-pixel 0.0625° quantization avoids 8fps stepping during auto-rotation.
+  const lonBucket = (Math.round(longitude * 16) / 16).toFixed(4);
   const spriteKey = `${nextSpriteR}:${ratio}:${lonBucket}:${tilt.toFixed(4)}:${land ? 1 : 0}`;
   if (spriteKey === lastSpriteKey) return true;
   lastSpriteKey = spriteKey;
@@ -114,7 +117,7 @@ function renderGlobeSprite(targetR: number) {
   globeSpriteCtx.fill();
   globeSpriteCtx.clip();
 
-  mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(spriteR).translate([sc, sc]);
+  mapProjection.precision(2.4).rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(spriteR).translate([sc, sc]);
   if (land) {
     globeSpriteCtx.fillStyle = "#dddddd";
     globeSpriteCtx.strokeStyle = "#909090";
@@ -145,21 +148,26 @@ function renderGlobeSprite(targetR: number) {
   return true;
 }
 
-// Seamless infinite marquee: clones phrase groups so the track never runs short
-// on ultrawide screens, and reverses/boosts smoothly on scroll.
-let groupWidth = 0;
-let marqueeOffset = 0;
-let marqueeDir = -1; // -1 = left (default resting drift), +1 = right
+// GPU-compositor marquee using Web Animations API (playbackRate adjusted on scroll).
+// Offloads per-frame translation to the compositor thread for 120Hz smoothness.
+let marqueeAnim: Animation | null = null;
+let marqueeDir = 1; // +1 = leftward (from -groupWidth to -2*groupWidth), -1 = rightward
 let scrollBoost = 0;
 let lastScrollY = window.scrollY;
-let lastHeroStep = 0;
+let lastPortraitY = "";
+let lastArrowY = "";
+let lastPlaybackRate = NaN;
 
-function measureMarquee() {
+function setupMarqueeAnimation() {
   if (!marqueeTrack || !marqueeGroup) return;
+  marqueeAnim?.cancel();
+  marqueeAnim = null;
+  lastPlaybackRate = NaN;
+
   const clones = marqueeTrack.querySelectorAll<HTMLElement>("[data-marquee-clone]");
   clones.forEach((node) => node.remove());
 
-  const singleWidth = marqueeGroup.getBoundingClientRect().width;
+  const singleWidth = Math.round(marqueeGroup.getBoundingClientRect().width);
   if (singleWidth < 10) return;
 
   const viewportW = marqueeContainer?.clientWidth || window.innerWidth || 1200;
@@ -170,39 +178,60 @@ function measureMarquee() {
     clone.setAttribute("aria-hidden", "true");
     marqueeTrack.appendChild(clone);
   }
-  groupWidth = singleWidth;
-  if (marqueeOffset === 0) marqueeOffset = -groupWidth;
+
+  if (motion.matches) {
+    marqueeTrack.style.transform = "translate3d(0, 0, 0)";
+    return;
+  }
+
+  const baseSpeed = compactRendering.matches ? 74 : 112; // px per second
+  const durationMs = (singleWidth / baseSpeed) * 1000;
+  marqueeAnim = marqueeTrack.animate(
+    [
+      { transform: `translate3d(${-singleWidth}px, 0, 0)` },
+      { transform: `translate3d(${-singleWidth * 2}px, 0, 0)` }
+    ],
+    {
+      duration: durationMs,
+      iterations: Infinity,
+      easing: "linear"
+    }
+  );
+  marqueeAnim.playbackRate = marqueeDir;
+  lastPlaybackRate = marqueeDir;
 }
 
-function stepHeroMotion(now: number, dtSec: number) {
+function syncHeroScrollEffects(dtSec: number) {
   const isReduced = motion.matches;
   const openingH = opening.offsetHeight || window.innerHeight || 1;
   const ratioScroll = clamp(window.scrollY / openingH, 0, 1.4);
 
-  // Subtle depth parallax on the portrait and down arrow as user scrolls down.
-  const portraitShift = isReduced ? 0 : Math.round(ratioScroll * 44);
-  const arrowShift = isReduced ? 0 : Math.round(ratioScroll * 16);
-  opening.style.setProperty("--hero-portrait-y", `${portraitShift}px`);
-  opening.style.setProperty("--hero-arrow-y", `${arrowShift}px`);
-
-  // Keep brand label ready when header transitions to condensed state.
-  identityName.style.opacity = "1";
-
-  // Smooth horizontal marquee driven by real elapsed time; scroll reverses
-  // direction and adds a short boost, then smoothly decays back to base speed.
-  if (groupWidth > 0 && marqueeTrack) {
-    if (!isReduced) {
-      const baseSpeed = compactRendering.matches ? 72 : 108; // px per second
-      const speed = baseSpeed * (1 + scrollBoost * 2.1);
-      marqueeOffset += marqueeDir * speed * dtSec;
-      while (marqueeOffset <= -groupWidth * 2) marqueeOffset += groupWidth;
-      while (marqueeOffset > -groupWidth) marqueeOffset -= groupWidth;
+  // Direct GPU layer transforms on portrait wrapper & arrow (no CSS var cascade).
+  if (portraitWrap) {
+    const nextPortrait = isReduced ? "" : `translate3d(0, ${Math.round(ratioScroll * 44)}px, 0)`;
+    if (nextPortrait !== lastPortraitY) {
+      lastPortraitY = nextPortrait;
+      portraitWrap.style.transform = nextPortrait;
     }
-    scrollBoost = Math.max(0, scrollBoost - dtSec * 3.2);
-    marqueeTrack.style.transform = `translate3d(${marqueeOffset.toFixed(2)}px, 0, 0)`;
+  }
+  if (roleArrow) {
+    const nextArrow = isReduced ? "" : `translate3d(0, ${Math.round(ratioScroll * 16)}px, 0)`;
+    if (nextArrow !== lastArrowY) {
+      lastArrowY = nextArrow;
+      roleArrow.style.transform = nextArrow;
+    }
   }
 
-  void now;
+  identityName.style.opacity = "1";
+
+  if (marqueeAnim && !isReduced) {
+    scrollBoost = Math.max(0, scrollBoost - dtSec * 3.4);
+    const targetRate = Number((marqueeDir * (1 + scrollBoost * 2.1)).toFixed(3));
+    if (targetRate !== lastPlaybackRate) {
+      lastPlaybackRate = targetRate;
+      marqueeAnim.playbackRate = targetRate;
+    }
+  }
 }
 
 let raf = 0, previous = 0, dirty = true;
@@ -235,7 +264,7 @@ function resize() {
   const nextWidth = worldStage.clientWidth;
   const nextHeight = worldStage.clientHeight;
   const nextRatio = Math.min(devicePixelRatio || 1, compactRendering.matches ? 1.25 : 2);
-  measureMarquee();
+  setupMarqueeAnimation();
   const geometry = `${nextWidth}:${nextHeight}:${nextRatio}:${motion.matches}`;
   if (geometry === lastGeometry) { dirty = true; start(); return; }
   lastGeometry = geometry;
@@ -248,7 +277,7 @@ function resize() {
   positionGlobeInput();
   renderGlobeSprite(settledGlobeRadius(width, height));
   document.documentElement.classList.add("has-field");
-  stepHeroMotion(performance.now(), 0);
+  syncHeroScrollEffects(0);
   dirty = true;
   start();
 }
@@ -257,7 +286,7 @@ function drawGlobe() {
   if (!globe || width < 2 || height < 2) return;
   const { r, x: cx, y: cy } = globeGeometry();
   const activeInteraction = drag || focusTarget !== null || Math.abs(velocityLon) > 0.01;
-  const lonKey = activeInteraction ? longitude.toFixed(2) : (Math.round(longitude * 3) / 3).toFixed(2);
+  const lonKey = activeInteraction ? longitude.toFixed(2) : (Math.round(longitude * 16) / 16).toFixed(4);
   const globeKey = `${lonKey}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${land ? 1 : 0}`;
   if (globeKey === lastGlobeKey) return;
   lastGlobeKey = globeKey;
@@ -275,7 +304,7 @@ function drawGlobe() {
     globe.save();
     globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.fillStyle = "#fdfdfd"; globe.fill();
     globe.clip();
-    mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(r).translate([cx, cy]);
+    mapProjection.precision(1.2).rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(r).translate([cx, cy]);
     if (land) {
       globe.fillStyle = "#dddddd"; globe.strokeStyle = "#909090"; globe.lineWidth = .8;
       globe.beginPath(); mapPath(land); globe.fill(); globe.stroke();
@@ -342,15 +371,14 @@ function updateReadout(rect: DOMRect | null) {
 
 function frame(now: number) {
   raf = 0;
-  const anyVisible = openingVisible || worldVisible;
-  if (!anyVisible || document.hidden) return;
+  if (document.hidden) return;
   const elapsed = Math.min(50, now - (previous || now));
   const dtSec = elapsed / 1000;
   previous = now;
   const activelyScrolling = now - lastScrollAt < 180;
 
-  if (openingVisible) {
-    stepHeroMotion(now, dtSec);
+  if (openingVisible && (scrollBoost > 0 || activelyScrolling || dirty)) {
+    syncHeroScrollEffects(dtSec);
   }
 
   if (worldVisible) {
@@ -381,13 +409,17 @@ function frame(now: number) {
   }
 
   dirty = false;
-  const keepRunning = openingVisible || (worldVisible && (!motion.matches || focusTarget !== null));
-  if (keepRunning) start();
+  // When only the top hero is visible and scroll boost has settled, the marquee
+  // and wireframe globe run 100% on the GPU compositor with zero JS rAF overhead.
+  const needsLoop =
+    (openingVisible && (scrollBoost > 0 || activelyScrolling)) ||
+    (worldVisible && (!motion.matches || focusTarget !== null || drag));
+  if (needsLoop) start();
+  else previous = 0;
 }
 
 function start() {
-  if (!raf && (openingVisible || worldVisible) && !document.hidden) {
-    lastHeroStep = performance.now();
+  if (!raf && !document.hidden) {
     raf = requestAnimationFrame(frame);
   }
 }
@@ -496,24 +528,38 @@ window.addEventListener("scroll", () => {
   lastScrollY = window.scrollY;
   lastScrollAt = now;
   if (Math.abs(dy) > 0.5) {
-    marqueeDir = dy > 0 ? 1 : -1;
-    scrollBoost = Math.min(1.6, scrollBoost + Math.min(0.85, Math.abs(dy) / 140));
+    // Scroll down reverses marquee direction (+1) & boosts speed; scroll up restores (-1).
+    marqueeDir = dy > 0 ? -1 : 1;
+    scrollBoost = Math.min(1.8, scrollBoost + Math.min(0.9, Math.abs(dy) / 130));
   }
-  const dtSec = Math.min(0.05, Math.max(0.008, (now - lastHeroStep) / 1000));
-  lastHeroStep = now;
-  if (openingVisible) stepHeroMotion(now, dtSec);
+  if (openingVisible) syncHeroScrollEffects(0);
   if (!raf) start();
 }, { passive: true });
 
 let resizeTimer = 0;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(resize, 100); });
 motionPreference.addEventListener("change", () => { document.documentElement.toggleAttribute("data-reduced", motion.matches); resize(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else { dirty = true; start(); } });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    stop();
+    marqueeAnim?.pause();
+  } else {
+    if (!motion.matches) marqueeAnim?.play();
+    dirty = true;
+    start();
+  }
+});
 
 new IntersectionObserver(entries => {
   openingVisible = entries[entries.length - 1].isIntersecting;
-  if (openingVisible) { dirty = true; start(); }
-  else if (!worldVisible) stop();
+  if (openingVisible) {
+    if (!motion.matches) marqueeAnim?.play();
+    dirty = true;
+    start();
+  } else {
+    marqueeAnim?.pause();
+    if (!worldVisible) stop();
+  }
 }, { rootMargin: "120px 0px" }).observe(opening);
 
 new IntersectionObserver(entries => {

@@ -5,10 +5,15 @@ interface Props {
 const { class: className } = Astro.props;
 ---
 <div class:list={["wireframe-globe", className]} aria-hidden="true">
-  <div class="wireframe-globe-wrap">
-    <i></i><i></i><i></i>
-    <b></b><b></b>
-  </div>
+  <svg class="wireframe-globe-svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="1.8">
+    <circle cx="32" cy="32" r="29" vector-effect="non-scaling-stroke" />
+    <circle class="wg-meridian" cx="32" cy="32" r="29" vector-effect="non-scaling-stroke" />
+    <circle class="wg-meridian wg-m2" cx="32" cy="32" r="29" vector-effect="non-scaling-stroke" />
+    <circle class="wg-meridian wg-m3" cx="32" cy="32" r="29" vector-effect="non-scaling-stroke" />
+    <line x1="3" y1="32" x2="61" y2="32" vector-effect="non-scaling-stroke" />
+    <path d="M 7.5 18 Q 32 23.5 56.5 18" vector-effect="non-scaling-stroke" />
+    <path d="M 7.5 46 Q 32 40.5 56.5 46" vector-effect="non-scaling-stroke" />
+  </svg>
 </div>
 
 <style>
@@ -16,63 +21,66 @@ const { class: className } = Astro.props;
     width: 100%;
     aspect-ratio: 1;
     position: relative;
-    border-radius: 50%;
-    overflow: hidden;
-    font-size: 12px;
-  }
-  .wireframe-globe-wrap {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    overflow: hidden;
-    box-shadow: inset 0 0 0 var(--globe-stroke, 1.5px) currentColor;
+    display: grid;
+    place-items: center;
     transform: rotate(15deg);
-    animation: wireframe-globe-sway 5.4s cubic-bezier(.35,0,.65,1) infinite;
+    animation: wg-sway 5.4s cubic-bezier(.35, 0, .65, 1) infinite;
+    will-change: transform;
   }
-  .wireframe-globe-wrap i {
-    position: absolute;
-    top: 50%;
-    left: 50%;
+  .wireframe-globe-svg {
     width: 100%;
     height: 100%;
-    transform: translate(-50%,-50%);
-    border-radius: 50%;
-    box-shadow: inset 1.2px 0 0 1px currentColor;
-    animation: wireframe-meridian 2.7s linear infinite;
+    display: block;
+    overflow: visible;
   }
-  .wireframe-globe-wrap i:nth-child(1) { animation-delay: -1.8s; }
-  .wireframe-globe-wrap i:nth-child(2) { animation-delay: -.9s; }
-  .wireframe-globe-wrap b {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 150%;
-    height: 55%;
-    transform: translate(-50%,-50%);
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 var(--globe-stroke, 1.5px) currentColor;
+  .wg-meridian {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: wg-meridian 3s linear infinite;
+    will-change: transform;
   }
-  .wireframe-globe-wrap b:last-child {
-    height: var(--globe-stroke, 1.5px);
-    border-radius: 0;
-    background: currentColor;
-    box-shadow: none;
-  }
-  @keyframes wireframe-globe-sway {
+  .wg-m2 { animation-delay: -1s; }
+  .wg-m3 { animation-delay: -2s; }
+
+  @keyframes wg-sway {
     0%, 100% { transform: rotate(15deg); }
     50% { transform: rotate(-15deg); }
   }
-  @keyframes wireframe-meridian {
-    0% { width: 100%; border-radius: 50%; box-shadow: inset 1.2px 0 0 1px currentColor; }
-    49% { border-radius: 50%; background: transparent; box-shadow: inset 1.2px 0 0 1px currentColor; }
-    50% { width: 1.6px; border-radius: 0; background: currentColor; }
-    51% { border-radius: 50%; background: transparent; box-shadow: inset -1.2px 0 0 1px currentColor; }
-    100% { width: 100%; border-radius: 50%; box-shadow: inset -1.2px 0 0 1px currentColor; }
+
+  /* Pure GPU-composited cosine projection (|cos(θ)| for θ ∈ [0, π]) —
+     zero layout or paint work, constant stroke width via non-scaling-stroke. */
+  @keyframes wg-meridian {
+    0%     { transform: scaleX(1); }
+    4.17%  { transform: scaleX(0.9914); }
+    8.33%  { transform: scaleX(0.9659); }
+    12.5%  { transform: scaleX(0.9239); }
+    16.67% { transform: scaleX(0.8660); }
+    20.83% { transform: scaleX(0.7934); }
+    25%    { transform: scaleX(0.7071); }
+    29.17% { transform: scaleX(0.6088); }
+    33.33% { transform: scaleX(0.5000); }
+    37.5%  { transform: scaleX(0.3827); }
+    41.67% { transform: scaleX(0.2588); }
+    45.83% { transform: scaleX(0.1305); }
+    50%    { transform: scaleX(0.0020); }
+    54.17% { transform: scaleX(0.1305); }
+    58.33% { transform: scaleX(0.2588); }
+    62.5%  { transform: scaleX(0.3827); }
+    66.67% { transform: scaleX(0.5000); }
+    70.83% { transform: scaleX(0.6088); }
+    75%    { transform: scaleX(0.7071); }
+    79.17% { transform: scaleX(0.7934); }
+    83.33% { transform: scaleX(0.8660); }
+    87.5%  { transform: scaleX(0.9239); }
+    91.67% { transform: scaleX(0.9659); }
+    95.83% { transform: scaleX(0.9914); }
+    100%   { transform: scaleX(1); }
   }
+
   @media (prefers-reduced-motion: reduce) {
-    .wireframe-globe-wrap,
-    .wireframe-globe-wrap i { animation: none !important; }
+    .wireframe-globe,
+    .wg-meridian { animation: none !important; }
   }
-  :global(html[data-reduced]) .wireframe-globe-wrap,
-  :global(html[data-reduced]) .wireframe-globe-wrap i { animation: none !important; }
+  :global(html[data-reduced]) .wireframe-globe,
+  :global(html[data-reduced]) .wg-meridian { animation: none !important; }
 </style>

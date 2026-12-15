@@ -1,0 +1,77 @@
+---
+interface Props {
+  class?: string;
+}
+const { class: className } = Astro.props;
+---
+<span class:list={["wireframe-globe", className]} aria-hidden="true">
+  <span class="wireframe-globe-circle"></span>
+  <span class="wireframe-globe-circle"></span>
+  <span class="wireframe-globe-circle"></span>
+  <span class="wireframe-globe-circle-hor"></span>
+  <span class="wireframe-globe-circle-hor-middle"></span>
+  <span class="wireframe-globe-circle-hor"></span>
+</span>
+
+<style>
+  .wireframe-globe {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: var(--globe-stroke, 2px) solid currentColor;
+    overflow: hidden;
+    transform: rotate(15deg);
+    animation: wireframe-globe-spin var(--globe-duration, 9s) linear infinite;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .wireframe-globe-circle,
+  .wireframe-globe-circle-hor,
+  .wireframe-globe-circle-hor-middle {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: var(--globe-stroke, 2px) solid currentColor;
+  }
+  .wireframe-globe-circle {
+    width: 100%;
+    height: 100%;
+  }
+  .wireframe-globe-circle:nth-child(2) {
+    width: 66%;
+  }
+  .wireframe-globe-circle:nth-child(3) {
+    width: 32%;
+  }
+  .wireframe-globe-circle-hor {
+    width: 150%;
+    height: 55%;
+  }
+  .wireframe-globe-circle-hor:nth-child(4) {
+    top: 0;
+  }
+  .wireframe-globe-circle-hor:nth-child(6) {
+    top: 100%;
+  }
+  .wireframe-globe-circle-hor-middle {
+    width: 150%;
+    height: 0;
+    border-radius: 0;
+    border-bottom: 0;
+  }
+  @keyframes wireframe-globe-spin {
+    0% { transform: rotate(15deg); }
+    50% { transform: rotate(195deg); }
+    100% { transform: rotate(375deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wireframe-globe { animation: none !important; }
+  }
+  :global(html[data-reduced]) .wireframe-globe {
+    animation: none !important;
+  }
+</style>

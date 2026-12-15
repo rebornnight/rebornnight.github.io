@@ -14,7 +14,6 @@ const latitudeOutput = document.querySelector<HTMLElement>("[data-hover-lat]")!;
 const longitudeOutput = document.querySelector<HTMLElement>("[data-hover-lon]")!;
 const mapStatus = document.querySelector<HTMLElement>("[data-map-status]")!;
 const globeTrigger = document.querySelector<HTMLButtonElement>("[data-globe-trigger]");
-const heroMeridians = [...document.querySelectorAll<SVGCircleElement>("[data-hero-meridian]")];
 const marqueeContainer = document.querySelector<HTMLElement>("[data-hero-marquee]");
 const marqueeTrack = document.querySelector<HTMLElement>("[data-hero-marquee-track]");
 const marqueeGroup = document.querySelector<HTMLElement>("[data-hero-marquee-group]");
@@ -146,15 +145,14 @@ function renderGlobeSprite(targetR: number) {
   return true;
 }
 
-// Seamless infinite marquee + true 3D spherical meridian projection for the
-// bottom-right wireframe globe (outer rim stays round, 3 meridians sweep with cos(θ)).
+// Seamless infinite marquee: clones phrase groups so the track never runs short
+// on ultrawide screens, and reverses/boosts smoothly on scroll.
 let groupWidth = 0;
 let marqueeOffset = 0;
 let marqueeDir = -1; // -1 = left (default resting drift), +1 = right
 let scrollBoost = 0;
 let lastScrollY = window.scrollY;
 let lastHeroStep = 0;
-let miniGlobePhase = 0; // radians
 
 function measureMarquee() {
   if (!marqueeTrack || !marqueeGroup) return;
@@ -189,19 +187,6 @@ function stepHeroMotion(now: number, dtSec: number) {
 
   // Keep brand label ready when header transitions to condensed state.
   identityName.style.opacity = "1";
-
-  // True 3D wireframe globe: 3 meridian rings evenly spaced by 60deg (π/3)
-  // projected horizontally via |cos(phase + i*π/3)| so they slow near the
-  // limb and glide smoothly across the center without flattening the sphere.
-  if (!isReduced) {
-    const radSpeed = (Math.PI / 3.4) * (1 + scrollBoost * 2.2);
-    miniGlobePhase = (miniGlobePhase + radSpeed * dtSec) % Math.PI;
-  }
-  for (let i = 0; i < heroMeridians.length; i += 1) {
-    const angle = isReduced ? (i + 0.5) * (Math.PI / 3) : miniGlobePhase + (i * Math.PI) / 3;
-    const sx = Math.max(0.001, Math.abs(Math.cos(angle)));
-    heroMeridians[i].style.transform = `scaleX(${sx.toFixed(4)})`;
-  }
 
   // Smooth horizontal marquee driven by real elapsed time; scroll reverses
   // direction and adds a short boost, then smoothly decays back to base speed.

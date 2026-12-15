@@ -2,6 +2,7 @@
 import { globeLocations } from "../config/globe-locations";
 import { siteConfig } from "../config/site";
 import Header from "./Header.astro";
+import { HERO_PORTRAIT } from "../data/hero-portrait";
 ---
 
     <a class="skip" href="#current">Skip to current chapter</a>
@@ -10,42 +11,31 @@ import Header from "./Header.astro";
         <span class="current-anchor" id="current" aria-hidden="true"></span>
         <div class="stage" data-stage>
           <div class="opening" data-opening>
-            <div class="opening-backdrop" aria-hidden="true"></div>
-            <img class="hero-portrait" src="/images/home-hero-portrait.jpg" alt="" decoding="async" />
+            <img class="hero-portrait" src={HERO_PORTRAIT} alt="rebornnight portrait" fetchpriority="high" decoding="async" draggable="false" />
             <h1 id="journey-title" class="sr-only">rebornnight: born in 2007, exploring life beyond school through personal experiments with AI</h1>
-            <div class="hero-side hero-role" aria-hidden="true">
-              <span class="hero-role-arrow">↘</span>
-              <span class="hero-role-lines">
-                <span>AI Builder</span>
-                <span>Student &amp; Explorer</span>
-              </span>
-            </div>
-            <button class="hero-side hero-globe" type="button" data-globe-trigger aria-label="Jump to interactive globe">
-              <span class="hero-globe-orbit" data-hero-globe-orbit aria-hidden="true">
-                <svg class="hero-globe-svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
-                  <circle class="hero-globe-rim" cx="32" cy="32" r="29" stroke="currentColor" stroke-width="2.4" />
-                  <g class="hero-globe-meridians" data-hero-globe-meridians stroke="currentColor" stroke-width="2">
-                    <ellipse cx="32" cy="32" rx="13.5" ry="29" />
-                    <ellipse cx="32" cy="32" rx="23.5" ry="29" />
-                    <line x1="32" y1="3" x2="32" y2="61" />
-                  </g>
-                  <g class="hero-globe-parallels" stroke="currentColor" stroke-width="1.85">
-                    <path d="M 5.2 19.5 Q 32 23.5 58.8 19.5" />
-                    <line x1="3" y1="32" x2="61" y2="32" />
-                    <path d="M 5.2 44.5 Q 32 40.5 58.8 44.5" />
-                  </g>
-                </svg>
-              </span>
-            </button>
-            <div class="hero-marquee" data-hero-marquee aria-hidden="true">
+            <div class="hero-marquee" data-hero-marquee aria-hidden="true" data-preserve-language>
               <div class="hero-marquee-track" data-hero-marquee-track>
                 <span class="hero-marquee-group" data-hero-marquee-group>
-                  <span class="hero-marquee-phrase">rebornnight<span class="hero-marquee-dash">—</span></span>
                   <span class="hero-marquee-phrase">rebornnight<span class="hero-marquee-dash">—</span></span>
                   <span class="hero-marquee-phrase">rebornnight<span class="hero-marquee-dash">—</span></span>
                 </span>
               </div>
             </div>
+            <div class="hero-role" data-preserve-language>
+              <svg class="hero-role-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 10v8H10"/></svg>
+              <p>AI Builder<br />Student &amp; Explorer</p>
+            </div>
+            <button class="hero-globe" type="button" data-globe-trigger aria-label="Jump to interactive globe">
+              <svg class="hero-globe-svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <circle cx="32" cy="32" r="29" vector-effect="non-scaling-stroke" />
+                <circle class="hero-globe-meridian" data-hero-meridian="0" cx="32" cy="32" r="29" vector-effect="non-scaling-stroke" />
+                <circle class="hero-globe-meridian" data-hero-meridian="1" cx="32" cy="32" r="29" vector-effect="non-scaling-stroke" />
+                <circle class="hero-globe-meridian" data-hero-meridian="2" cx="32" cy="32" r="29" vector-effect="non-scaling-stroke" />
+                <line x1="3" y1="32" x2="61" y2="32" vector-effect="non-scaling-stroke" />
+                <path d="M 7.2 17 Q 32 23.5 56.8 17" vector-effect="non-scaling-stroke" />
+                <path d="M 7.2 47 Q 32 40.5 56.8 47" vector-effect="non-scaling-stroke" />
+              </svg>
+            </button>
           </div>
           <div class="world-stage" data-screen-stop data-world-stage>
             <canvas class="earth" data-earth aria-hidden="true"></canvas>
@@ -85,34 +75,30 @@ import Header from "./Header.astro";
   .skip:focus { transform: none; }
   .journey { position: relative; }
   .stage { position: relative; overflow: clip; isolation: isolate; }
-  .opening { position: relative; height: 100svh; min-height: 540px; z-index: 2; overflow: clip; background: #c5c7ca; }
-  .opening-backdrop { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, #d2d4d7 0%, #c4c6c9 58%, #b5b8bc 100%); pointer-events: none; }
-  .hero-portrait { position: absolute; left: 50%; bottom: 0; height: min(86svh, 820px); width: auto; max-width: none; transform: translate3d(-50%, var(--hero-portrait-y, 0px), 0); object-fit: contain; object-position: bottom center; pointer-events: none; user-select: none; will-change: transform; }
+  .opening { position: relative; height: 100svh; min-height: 540px; z-index: 2; overflow: clip; background: #a9a9a9; contain: layout paint; }
+  .hero-portrait { --portrait-scale: 1.1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; transform: translate3d(0, var(--hero-portrait-y, 0px), 0) scale(var(--portrait-scale)); pointer-events: none; user-select: none; will-change: transform; animation: hero-portrait-in 1.4s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes hero-portrait-in { from { transform: translate3d(0, var(--hero-portrait-y, 0px), 0) scale(calc(var(--portrait-scale) * 1.1)); } to { transform: translate3d(0, var(--hero-portrait-y, 0px), 0) scale(var(--portrait-scale)); } }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  .hero-side { position: fixed; z-index: 24; bottom: clamp(148px, 24svh, 248px); border: 0; background: transparent; color: #fdfdfd; padding: 0; cursor: pointer; }
-  .hero-role { left: 3%; display: flex; flex-direction: column; align-items: flex-start; gap: clamp(22px, 3.6svh, 44px); pointer-events: none; text-align: left; }
-  .hero-role-arrow { display: inline-block; font-size: clamp(18px, 1.5vw, 24px); line-height: 1; font-weight: 400; transform: translate3d(0, var(--hero-arrow-y, 0px), 0); will-change: transform; }
-  .hero-role-lines { display: flex; flex-direction: column; gap: 3px; font-family: "Poppins", var(--sans); font-size: clamp(17px, 1.65vw, 27px); font-weight: 400; line-height: 1.24; letter-spacing: -.025em; }
-
-  .hero-globe { right: 3%; width: clamp(54px, 4.6vw, 72px); height: clamp(54px, 4.6vw, 72px); display: grid; place-items: center; border-radius: 50%; transition: transform .25s ease, opacity .2s ease; }
-  .hero-globe:hover { transform: scale(1.06); }
-  .hero-globe:focus-visible { outline: 2px solid #fdfdfd; outline-offset: 4px; }
-  .hero-globe-orbit { display: grid; place-items: center; width: 100%; height: 100%; transform-style: preserve-3d; perspective: 240px; will-change: transform; }
-  .hero-globe-svg { width: 100%; height: 100%; overflow: visible; }
-  .hero-globe-meridians,
-  .hero-globe-parallels { transform-origin: 32px 32px; transform-box: fill-box; will-change: transform; }
-
-  /* Full-bleed bottom marquee masked cleanly across the viewport with generous
-     vertical headroom so descenders ("g", "p", "y") and ascenders never clip. */
-  .hero-marquee { position: fixed; z-index: 22; left: 0; right: 0; bottom: clamp(14px, 2.4svh, 30px); overflow: hidden; padding-block: clamp(12px, 2.2svh, 24px); pointer-events: none; -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%); mask-image: linear-gradient(to right, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%); }
-  .hero-marquee-track { display: flex; width: max-content; transform: translate3d(0, 0, 0); will-change: transform; }
+  /* Full-bleed horizontal marquee: clip only horizontally so descenders ("g")
+     never get clipped at the bottom edge, matching the reference proportions. */
+  .hero-marquee { position: absolute; z-index: 3; left: 0; right: 0; bottom: 18svh; overflow-x: clip; overflow-y: visible; color: #fdfdfd; pointer-events: none; }
+  .hero-marquee-track { display: flex; width: max-content; transform: translate3d(0, 0, 0); will-change: transform; backface-visibility: hidden; }
   .hero-marquee-group { display: flex; align-items: baseline; flex-shrink: 0; }
-  .hero-marquee-phrase { display: inline-flex; align-items: baseline; flex-shrink: 0; padding-right: clamp(28px, 3.2vw, 56px); font-family: "Poppins", var(--sans); font-size: clamp(68px, 12.6vw, 188px); font-weight: 500; line-height: 1.08; letter-spacing: -.045em; color: #fdfdfd; white-space: nowrap; }
-  .hero-marquee-dash { display: inline-block; margin-left: clamp(20px, 2.4vw, 42px); font-weight: 300; opacity: .92; }
+  .hero-marquee-phrase { display: inline-flex; align-items: baseline; flex-shrink: 0; padding-right: clamp(28px, 3vw, 54px); font: 500 clamp(140px, 16.5vw, 280px)/1.18 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.03em; white-space: nowrap; }
+  .hero-marquee-dash { display: inline-block; margin-left: clamp(24px, 2.6vw, 48px); font-weight: 400; }
 
-  .opening.is-scrolled-past .hero-side,
-  .opening.is-scrolled-past .hero-marquee { opacity: 0; pointer-events: none; }
+  .hero-role { position: absolute; z-index: 4; left: 4%; bottom: 5.5svh; color: #fdfdfd; pointer-events: none; }
+  .hero-role-arrow { width: 26px; height: 26px; display: block; margin-bottom: 30px; transform: translate3d(0, var(--hero-arrow-y, 0px), 0); will-change: transform; }
+  .hero-role p { margin: 0; font: 400 clamp(19px, 1.7vw, 27px)/1.35 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; }
+
+  /* Tilted 3D wireframe globe icon: outer rim and curved parallels stay round
+     while 3 meridian rings sweep smoothly across the sphere via cosine scaleX. */
+  .hero-globe { position: absolute; z-index: 4; right: 4%; bottom: 5.5svh; width: clamp(46px, 3.8vw, 58px); height: clamp(46px, 3.8vw, 58px); padding: 0; border: 0; background: transparent; color: #fdfdfd; display: grid; place-items: center; border-radius: 50%; cursor: pointer; transition: transform .25s ease; }
+  .hero-globe:hover { transform: scale(1.08); }
+  .hero-globe:focus-visible { outline: 2px solid #fdfdfd; outline-offset: 4px; }
+  .hero-globe-svg { width: 100%; height: 100%; transform: rotate(18deg); overflow: visible; }
+  .hero-globe-meridian { transform-box: fill-box; transform-origin: center; will-change: transform; }
 
   .world-stage { position: relative; height: 100svh; z-index: 1; overflow: hidden; }
   h1 { margin: 0; font-weight: 400; }
@@ -209,25 +195,23 @@ import Header from "./Header.astro";
     .stage.gallery-open .earth { opacity: .45; } .earth { transition: opacity .3s; }
   }
   :global(html[data-reduced]) .now-arrow { transition: none; }
-  @media(prefers-reduced-motion: reduce) { .map-pin i, .earth, .now-arrow { transition: none; } }
+  @media(prefers-reduced-motion: reduce) { .map-pin i, .earth, .now-arrow, .hero-portrait { transition: none; animation: none !important; } }
+  :global(html[data-reduced]) .hero-portrait { animation: none !important; }
 
   @media(max-width: 759px) {
-    .hero-portrait { height: min(76svh, 640px); bottom: clamp(56px, 9svh, 96px); }
-    .hero-side { bottom: clamp(118px, 19svh, 176px); }
-    .hero-role { left: 5%; gap: 14px; }
-    .hero-role-arrow { font-size: 16px; }
-    .hero-role-lines { font-size: 16px; }
-    .hero-globe { right: 5%; width: 52px; height: 52px; }
-    .hero-marquee { bottom: clamp(12px, 2svh, 24px); padding-block: 10px 14px; }
-    .hero-marquee-phrase { font-size: clamp(54px, 15.5vw, 84px); padding-right: 24px; }
-    .hero-marquee-dash { margin-left: 16px; }
+    .hero-portrait { --portrait-scale: 1.32; object-position: center 12%; }
+    .hero-marquee { bottom: 23.5svh; }
+    .hero-marquee-phrase { font-size: 32vw; padding-right: 7vw; }
+    .hero-marquee-dash { margin-left: 6vw; }
+    .hero-role { left: 6%; bottom: 6.5svh; }
+    .hero-role-arrow { width: 22px; height: 22px; margin-bottom: 24px; }
+    .hero-role p { font-size: 23px; }
+    .hero-globe { right: 6%; bottom: 6.5svh; width: 48px; height: 48px; }
+    .world-now img { height: 17px; }
   }
 
   .world-intro { display: grid; justify-items: end; }
   .world-now { margin-top: 16px; gap: 9px; }
   .world-now > span { font-size: 13px; letter-spacing: 0; color: #6b6b6b; }
   .world-now img { height: 19px; max-width: 116px; object-fit: contain; }
-  @media(max-width:759px) {
-    .world-now img { height:17px; }
-  }
 </style>

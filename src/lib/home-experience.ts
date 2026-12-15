@@ -13,12 +13,11 @@ const identityName = document.querySelector<HTMLElement>("[data-identity-name]")
 const latitudeOutput = document.querySelector<HTMLElement>("[data-hover-lat]")!;
 const longitudeOutput = document.querySelector<HTMLElement>("[data-hover-lon]")!;
 const mapStatus = document.querySelector<HTMLElement>("[data-map-status]")!;
-const globeTrigger = document.querySelector<HTMLButtonElement>("[data-globe-trigger]")!;
-const globeOrbit = document.querySelector<HTMLElement>("[data-hero-globe-orbit]")!;
-const globeMeridians = document.querySelector<SVGGElement>("[data-hero-globe-meridians]")!;
-const marqueeContainer = document.querySelector<HTMLElement>("[data-hero-marquee]")!;
-const marqueeTrack = document.querySelector<HTMLElement>("[data-hero-marquee-track]")!;
-const marqueeGroup = document.querySelector<HTMLElement>("[data-hero-marquee-group]")!;
+const globeTrigger = document.querySelector<HTMLButtonElement>("[data-globe-trigger]");
+const heroMeridians = [...document.querySelectorAll<SVGCircleElement>("[data-hero-meridian]")];
+const marqueeContainer = document.querySelector<HTMLElement>("[data-hero-marquee]");
+const marqueeTrack = document.querySelector<HTMLElement>("[data-hero-marquee-track]");
+const marqueeGroup = document.querySelector<HTMLElement>("[data-hero-marquee-group]");
 
 const compactRendering = window.matchMedia("(max-width: 759px), (pointer: coarse)");
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -147,15 +146,15 @@ function renderGlobeSprite(targetR: number) {
   return true;
 }
 
-// Seamless infinite marquee state: clones phrase groups so the track never
-// runs short on ultrawide screens, and wraps strictly modulo groupWidth.
+// Seamless infinite marquee + true 3D spherical meridian projection for the
+// bottom-right wireframe globe (outer rim stays round, 3 meridians sweep with cos(θ)).
 let groupWidth = 0;
 let marqueeOffset = 0;
 let marqueeDir = -1; // -1 = left (default resting drift), +1 = right
 let scrollBoost = 0;
 let lastScrollY = window.scrollY;
 let lastHeroStep = 0;
-let miniGlobeAngle = 0;
+let miniGlobePhase = 0; // radians
 
 function measureMarquee() {
   if (!marqueeTrack || !marqueeGroup) return;
@@ -166,8 +165,6 @@ function measureMarquee() {
   if (singleWidth < 10) return;
 
   const viewportW = marqueeContainer?.clientWidth || window.innerWidth || 1200;
-  // Duplicate until total width is at least 3x viewport so a half-loop wrap
-  // always has full offscreen phrases on both sides without ever showing a gap.
   const copiesNeeded = Math.max(3, Math.ceil((viewportW * 3) / singleWidth));
   for (let i = 1; i < copiesNeeded; i += 1) {
     const clone = marqueeGroup.cloneNode(true) as HTMLElement;
@@ -183,44 +180,40 @@ function stepHeroMotion(now: number, dtSec: number) {
   const isReduced = motion.matches;
   const openingH = opening.offsetHeight || window.innerHeight || 1;
   const ratioScroll = clamp(window.scrollY / openingH, 0, 1.4);
-  const past = window.scrollY > openingH * 0.92;
-  opening.classList.toggle("is-scrolled-past", past);
 
   // Subtle depth parallax on the portrait and down arrow as user scrolls down.
   const portraitShift = isReduced ? 0 : Math.round(ratioScroll * 44);
-  const arrowShift = isReduced ? 0 : Math.round(ratioScroll * 18);
+  const arrowShift = isReduced ? 0 : Math.round(ratioScroll * 16);
   opening.style.setProperty("--hero-portrait-y", `${portraitShift}px`);
   opening.style.setProperty("--hero-arrow-y", `${arrowShift}px`);
 
-  // Keep brand label visible on the hero portrait with a smooth settle.
+  // Keep brand label ready when header transitions to condensed state.
   identityName.style.opacity = "1";
 
-  // 3D globe icon in bottom-right: gently spins in 3D space (orbit tilt +
-  // meridian phase) and reacts slightly to scroll velocity.
+  // True 3D wireframe globe: 3 meridian rings evenly spaced by 60deg (π/3)
+  // projected horizontally via |cos(phase + i*π/3)| so they slow near the
+  // limb and glide smoothly across the center without flattening the sphere.
   if (!isReduced) {
-    const spinSpeed = 34 + scrollBoost * 95; // deg per second
-    miniGlobeAngle = (miniGlobeAngle + spinSpeed * dtSec) % 360;
+    const radSpeed = (Math.PI / 3.4) * (1 + scrollBoost * 2.2);
+    miniGlobePhase = (miniGlobePhase + radSpeed * dtSec) % Math.PI;
   }
-  if (globeOrbit) {
-    const tiltDeg = isReduced ? 0 : Math.sin((miniGlobeAngle * Math.PI) / 180) * 14;
-    globeOrbit.style.transform = `rotateY(${miniGlobeAngle.toFixed(1)}deg) rotateZ(${tiltDeg.toFixed(1)}deg)`;
-  }
-  if (globeMeridians) {
-    const meridianScaleX = isReduced ? 1 : 0.72 + 0.28 * Math.cos((miniGlobeAngle * Math.PI) / 90);
-    globeMeridians.style.transform = `scaleX(${meridianScaleX.toFixed(3)})`;
+  for (let i = 0; i < heroMeridians.length; i += 1) {
+    const angle = isReduced ? (i + 0.5) * (Math.PI / 3) : miniGlobePhase + (i * Math.PI) / 3;
+    const sx = Math.max(0.001, Math.abs(Math.cos(angle)));
+    heroMeridians[i].style.transform = `scaleX(${sx.toFixed(4)})`;
   }
 
   // Smooth horizontal marquee driven by real elapsed time; scroll reverses
   // direction and adds a short boost, then smoothly decays back to base speed.
   if (groupWidth > 0 && marqueeTrack) {
     if (!isReduced) {
-      const baseSpeed = compactRendering.matches ? 68 : 96; // px per second
+      const baseSpeed = compactRendering.matches ? 72 : 108; // px per second
       const speed = baseSpeed * (1 + scrollBoost * 2.1);
       marqueeOffset += marqueeDir * speed * dtSec;
       while (marqueeOffset <= -groupWidth * 2) marqueeOffset += groupWidth;
       while (marqueeOffset > -groupWidth) marqueeOffset -= groupWidth;
     }
-    scrollBoost = Math.max(0, scrollBoost - dtSec * 3.4);
+    scrollBoost = Math.max(0, scrollBoost - dtSec * 3.2);
     marqueeTrack.style.transform = `translate3d(${marqueeOffset.toFixed(2)}px, 0, 0)`;
   }
 

@@ -86,23 +86,34 @@ if (navigation && menu) {
 
   // The footer can only reach the header (top < 65) once it is on screen, so
   // read its position only while it is near the viewport.
-  let footerNear = true;
+  let footerNear = !(footer && "IntersectionObserver" in window);
   if (footer && "IntersectionObserver" in window) {
     new IntersectionObserver(entries => {
       footerNear = entries[entries.length - 1].isIntersecting;
       schedule();
     }, { rootMargin: "300px 0px" }).observe(footer);
   }
+  let cachedTravel = 0;
+  let cachedStageHeight = innerHeight;
+  let cachedJourneyTop = 0;
+  const measure = () => {
+    if (home && journey && stage) {
+      cachedStageHeight = stage.offsetHeight || innerHeight;
+      cachedTravel = Math.max(0, journey.offsetHeight - cachedStageHeight);
+      cachedJourneyTop = Math.round(journey.getBoundingClientRect().top + scrollY);
+    }
+  };
+  measure();
   const render = () => {
     scheduled = false;
     const isMobile = mobile.matches;
     const noMotion = isReducedMotion();
     let condensed = false;
 
-    if (home && journey && stage && !noMotion) {
-      const travel = journey.offsetHeight - stage.offsetHeight;
-      const stageHeight = stage.offsetHeight || innerHeight;
-      const progress = travel > 0 ? Math.min(1, Math.max(0, -journey.getBoundingClientRect().top / travel)) : 0;
+    if (home && journey && stage && !noMotion && cachedTravel > 0) {
+      const travel = cachedTravel;
+      const stageHeight = cachedStageHeight;
+      const progress = Math.min(1, Math.max(0, (scrollY - cachedJourneyTop) / travel));
       // Match the first hero word ("Proof") exit curve so "• Menu" / top links glide in lockstep.
       const leave = range(progress, 0.02, 0.30);
       const offsetY = -leave * stageHeight * 0.3;
@@ -146,11 +157,12 @@ if (navigation && menu) {
     }
   };
   function schedule() { if (!scheduled) { scheduled = true; requestAnimationFrame(render); } }
+  const onResize = () => { measure(); schedule(); };
   addEventListener("scroll", schedule, { passive: true });
-  addEventListener("resize", schedule);
-  addEventListener("pageshow", schedule);
-  mobile.addEventListener("change", schedule);
-  reduced.addEventListener("change", schedule);
+  addEventListener("resize", onResize);
+  addEventListener("pageshow", onResize);
+  mobile.addEventListener("change", onResize);
+  reduced.addEventListener("change", onResize);
   render();
 
   const openMenu = (trigger: HTMLButtonElement) => {

@@ -50,6 +50,7 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
   .site-identity img { display: block; width: 36px; height: 36px; border-radius: 50%; background: #fdfdfdb8; box-shadow: 0 0 0 1px #0f0f0f24; object-fit: cover; }
   .site-identity-dot { color: var(--accent); }
   :global(html.js) .is-home .site-identity-name { opacity: 0; }
+  :global(html.js) .is-home.is-condensed .site-identity-name { opacity: 1; }
   .site-nav-links { margin-left: auto; display: flex; align-items: center; gap: 28px; font: 400 13px/1.5 "Helvetica Neue", Arial, var(--sans); pointer-events: auto; will-change: transform, opacity; }
   .site-nav-links a { position: relative; padding-block: 10px; color: #555; transition: color .2s; }
   .site-nav-links a:hover, .site-nav-links a[aria-current] { color: #0f0f0f; }

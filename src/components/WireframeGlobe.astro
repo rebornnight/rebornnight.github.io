@@ -4,74 +4,75 @@ interface Props {
 }
 const { class: className } = Astro.props;
 ---
-<span class:list={["wireframe-globe", className]} aria-hidden="true">
-  <span class="wireframe-globe-circle"></span>
-  <span class="wireframe-globe-circle"></span>
-  <span class="wireframe-globe-circle"></span>
-  <span class="wireframe-globe-circle-hor"></span>
-  <span class="wireframe-globe-circle-hor-middle"></span>
-  <span class="wireframe-globe-circle-hor"></span>
-</span>
+<div class:list={["wireframe-globe", className]} aria-hidden="true">
+  <div class="wireframe-globe-wrap">
+    <i></i><i></i><i></i>
+    <b></b><b></b>
+  </div>
+</div>
 
 <style>
   .wireframe-globe {
+    width: 100%;
+    aspect-ratio: 1;
     position: relative;
-    display: block;
-    width: 100%;
-    height: 100%;
     border-radius: 50%;
-    border: var(--globe-stroke, 2px) solid currentColor;
     overflow: hidden;
-    transform: rotate(15deg);
-    animation: wireframe-globe-spin var(--globe-duration, 9s) linear infinite;
-    transform-style: preserve-3d;
-    will-change: transform;
+    font-size: 12px;
   }
-  .wireframe-globe-circle,
-  .wireframe-globe-circle-hor,
-  .wireframe-globe-circle-hor-middle {
+  .wireframe-globe-wrap {
     position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
+    inset: 0;
     border-radius: 50%;
-    border: var(--globe-stroke, 2px) solid currentColor;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 var(--globe-stroke, 1.5px) currentColor;
+    transform: rotate(15deg);
+    animation: wireframe-globe-sway 5.4s cubic-bezier(.35,0,.65,1) infinite;
   }
-  .wireframe-globe-circle {
+  .wireframe-globe-wrap i {
+    position: absolute;
+    top: 50%;
+    left: 50%;
     width: 100%;
     height: 100%;
+    transform: translate(-50%,-50%);
+    border-radius: 50%;
+    box-shadow: inset 1.2px 0 0 1px currentColor;
+    animation: wireframe-meridian 2.7s linear infinite;
   }
-  .wireframe-globe-circle:nth-child(2) {
-    width: 66%;
-  }
-  .wireframe-globe-circle:nth-child(3) {
-    width: 32%;
-  }
-  .wireframe-globe-circle-hor {
+  .wireframe-globe-wrap i:nth-child(1) { animation-delay: -1.8s; }
+  .wireframe-globe-wrap i:nth-child(2) { animation-delay: -.9s; }
+  .wireframe-globe-wrap b {
+    position: absolute;
+    top: 50%;
+    left: 50%;
     width: 150%;
     height: 55%;
+    transform: translate(-50%,-50%);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 var(--globe-stroke, 1.5px) currentColor;
   }
-  .wireframe-globe-circle-hor:nth-child(4) {
-    top: 0;
-  }
-  .wireframe-globe-circle-hor:nth-child(6) {
-    top: 100%;
-  }
-  .wireframe-globe-circle-hor-middle {
-    width: 150%;
-    height: 0;
+  .wireframe-globe-wrap b:last-child {
+    height: var(--globe-stroke, 1.5px);
     border-radius: 0;
-    border-bottom: 0;
+    background: currentColor;
+    box-shadow: none;
   }
-  @keyframes wireframe-globe-spin {
-    0% { transform: rotate(15deg); }
-    50% { transform: rotate(195deg); }
-    100% { transform: rotate(375deg); }
+  @keyframes wireframe-globe-sway {
+    0%, 100% { transform: rotate(15deg); }
+    50% { transform: rotate(-15deg); }
+  }
+  @keyframes wireframe-meridian {
+    0% { width: 100%; border-radius: 50%; box-shadow: inset 1.2px 0 0 1px currentColor; }
+    49% { border-radius: 50%; background: transparent; box-shadow: inset 1.2px 0 0 1px currentColor; }
+    50% { width: 1.6px; border-radius: 0; background: currentColor; }
+    51% { border-radius: 50%; background: transparent; box-shadow: inset -1.2px 0 0 1px currentColor; }
+    100% { width: 100%; border-radius: 50%; box-shadow: inset -1.2px 0 0 1px currentColor; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .wireframe-globe { animation: none !important; }
+    .wireframe-globe-wrap,
+    .wireframe-globe-wrap i { animation: none !important; }
   }
-  :global(html[data-reduced]) .wireframe-globe {
-    animation: none !important;
-  }
+  :global(html[data-reduced]) .wireframe-globe-wrap,
+  :global(html[data-reduced]) .wireframe-globe-wrap i { animation: none !important; }
 </style>

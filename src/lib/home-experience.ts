@@ -8,6 +8,7 @@ const stage = document.querySelector<HTMLElement>("[data-stage]")!;
 const opening = document.querySelector<HTMLElement>("[data-opening]")!;
 const marqueeTrack = document.querySelector<HTMLElement>("[data-marquee-track]");
 const earth = document.querySelector<HTMLCanvasElement>("[data-earth]")!;
+const globeCorners = document.querySelector<HTMLElement>("[data-globe-corners]");
 const globeInput = document.querySelector<HTMLElement>("[data-globe-input]")!;
 const copy = document.querySelector<HTMLElement>("[data-world-copy]")!;
 const identityName = document.querySelector<HTMLElement>("[data-identity-name]")!;
@@ -81,7 +82,7 @@ function onScrollDirection(delta: number) {
 }
 
 let canvasTop = 0;
-let width = 0, height = 0, ratio = 1, progress = 0, journeyScrollRange = 1;
+let width = 0, height = 0, ratio = 1, progress = 0, journeyTop = 0, journeyScrollRange = 1;
 let longitude = -105, tilt = INITIAL_TILT, paused = false;
 let drag = false, pointerX = 0, pointerY = 0, dragDistance = 0;
 let velocityLon = 0, velocityTilt = 0, pointerTime = 0, autoDirection = 1;
@@ -128,16 +129,6 @@ const gridBatches: { geometry: MultiLineString; alpha: number }[] = [];
   });
 }
 
-// Offscreen sprite rasterized once at the settled radius so the scroll-driven
-// rise blits in 1 GPU drawImage call with zero d3-geo projection cost.
-// Once settled, the globe renders directly to the canvas at full native FPS.
-const globeSprite = document.createElement("canvas");
-const globeSpriteCtx = globeSprite.getContext("2d");
-const spritePath = geoPath(mapProjection, globeSpriteCtx);
-const SPRITE_PAD = 4;
-let spriteR = 0;
-let spriteDim = 0;
-let lastSpriteKey = "";
 let lastClearBox: { x: number; y: number; w: number; h: number } | null = null;
 
 function settledGlobeRadius(w: number, h: number) {
@@ -146,73 +137,27 @@ function settledGlobeRadius(w: number, h: number) {
   return w < 600 && motion.matches ? endR * .84 : endR;
 }
 
-function renderGlobeSprite(targetR: number) {
-  if (!globeSpriteCtx || targetR < 1) return false;
-  const nextSpriteR = Math.max(60, Math.round(targetR));
-  const nextSpriteDim = (nextSpriteR + SPRITE_PAD) * 2;
-  const spriteKey = `${nextSpriteR}:${ratio}:${longitude.toFixed(3)}:${tilt.toFixed(4)}:${land ? 1 : 0}`;
-  if (spriteKey === lastSpriteKey) return true;
-  lastSpriteKey = spriteKey;
-  spriteR = nextSpriteR;
-  spriteDim = nextSpriteDim;
-
-  const pxSize = Math.round(spriteDim * ratio);
-  if (globeSprite.width !== pxSize || globeSprite.height !== pxSize) {
-    globeSprite.width = pxSize;
-    globeSprite.height = pxSize;
-  }
-  globeSpriteCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  globeSpriteCtx.clearRect(0, 0, spriteDim, spriteDim);
-
-  const sc = spriteR + SPRITE_PAD;
-  globeSpriteCtx.save();
-  globeSpriteCtx.beginPath();
-  globeSpriteCtx.arc(sc, sc, spriteR, 0, Math.PI * 2);
-  globeSpriteCtx.fillStyle = "#fdfdfd";
-  globeSpriteCtx.fill();
-  globeSpriteCtx.clip();
-
-  mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(spriteR).translate([sc, sc]);
-  if (land) {
-    globeSpriteCtx.fillStyle = "#dddddd";
-    globeSpriteCtx.strokeStyle = "#909090";
-    globeSpriteCtx.lineWidth = .8;
-    globeSpriteCtx.beginPath();
-    spritePath(land);
-    globeSpriteCtx.fill();
-    globeSpriteCtx.stroke();
-  }
-  globeSpriteCtx.lineWidth = 1;
-  globeSpriteCtx.strokeStyle = "#909090";
-  for (let i = 0; i < gridBatches.length; i += 1) {
-    const batch = gridBatches[i];
-    globeSpriteCtx.globalAlpha = batch.alpha;
-    globeSpriteCtx.beginPath();
-    spritePath(batch.geometry);
-    globeSpriteCtx.stroke();
-  }
-  globeSpriteCtx.restore();
-
-  globeSpriteCtx.save();
-  globeSpriteCtx.strokeStyle = "#909090";
-  globeSpriteCtx.lineWidth = 1;
-  globeSpriteCtx.beginPath();
-  globeSpriteCtx.arc(sc, sc, spriteR, 0, Math.PI * 2);
-  globeSpriteCtx.stroke();
-  globeSpriteCtx.restore();
-  return true;
+function settledGlobeCenterY(w: number, h: number) {
+  const mobile = w < 600;
+  const centerY = mobile ? (motion.matches ? .49 : .475) : w < 1100 ? .47 : .485;
+  return h * centerY;
 }
 
 let raf = 0, previous = 0, dirty = true, visible = true;
 let sceneDirty = true;
-let globeCleared = false;
-let lastGlobeKey = "";
+let lastDrawnKey = "";
 let cachedEarthRect: DOMRect | null = null;
 let lastGeometry = "";
 const copyControls = [...copy.querySelectorAll<HTMLElement>("a,button")];
 let lastCopyPointer = "";
-let lastOpeningY = 0;
-let lastGlobeInputBox = "";
+let lastCopyInert: boolean | null = null;
+let lastGlobeReady: boolean | null = null;
+let lastOpeningY = NaN;
+let lastEarthTransform = "";
+let lastEarthOpacity = "";
+let lastEarthVisible: boolean | null = null;
+let lastCornerTransform = "";
+let lastCornerOpacity = "";
 const pinShown = pins.map(() => null as boolean | null);
 const pinCoords = pins.map(() => ({ x: NaN, y: NaN }));
 
@@ -222,6 +167,7 @@ function resize() {
   const nextTop = earth.offsetTop;
   const nextHeight = motion.matches ? earth.clientHeight : stage.clientHeight;
   const nextRatio = Math.min(devicePixelRatio || 1, compactRendering.matches ? 1.5 : 2);
+  journeyTop = Math.round(journey.getBoundingClientRect().top + window.scrollY);
   journeyScrollRange = Math.max(1, journey.offsetHeight - stage.offsetHeight);
   mapProjection.precision(compactRendering.matches ? 1.0 : .75);
   const geometry = `${nextWidth}:${nextHeight}:${nextTop}:${nextRatio}:${motion.matches}`;
@@ -232,59 +178,59 @@ function resize() {
   width = nextWidth; canvasTop = nextTop; height = nextHeight; ratio = nextRatio;
   sceneDirty = true;
   cachedEarthRect = null;
-  globeCleared = false;
-  lastGlobeKey = "";
-  lastSpriteKey = "";
+  lastDrawnKey = "";
   lastClearBox = null;
   earth.width = Math.round(width * ratio);
   earth.height = Math.round(height * ratio);
   globe?.setTransform(ratio, 0, 0, ratio, 0, 0);
-  renderGlobeSprite(settledGlobeRadius(width, height));
+
+  const settledR = settledGlobeRadius(width, height);
+  const settledX = width / 2;
+  const settledY = settledGlobeCenterY(width, height);
+  earth.style.transformOrigin = `50% ${settledY.toFixed(1)}px`;
+
+  globeInput.style.left = `${settledX - settledR}px`;
+  globeInput.style.top = `${canvasTop + settledY - settledR}px`;
+  globeInput.style.width = `${settledR * 2}px`;
+  globeInput.style.height = `${settledR * 2}px`;
+
+  if (globeCorners) {
+    const edge = settledR * 1.04;
+    globeCorners.style.left = `${settledX - edge}px`;
+    globeCorners.style.top = `${canvasTop + settledY - edge}px`;
+    globeCorners.style.width = `${edge * 2}px`;
+    globeCorners.style.height = `${edge * 2}px`;
+  }
+
+  // Pre-render the settled globe once onto the canvas so scrolling into or out
+  // of the globe runs 100% on the GPU compositor with zero canvas redraws.
+  drawGlobeCanvas(settledX, settledY, settledR);
   dirty = true; start();
 }
 
 function globeGeometry() {
   const enter = motion.matches ? 1 : riseEase((progress - .04) / .96);
-  const mobile = width < 600;
   const settledR = settledGlobeRadius(width, height);
-  const centerY = mobile ? (motion.matches ? .49 : .475) : width < 1100 ? .47 : .485;
+  const settledX = width / 2;
+  const settledY = settledGlobeCenterY(width, height);
   const radius = settledR + (Math.min(width * .85, height * .94) - settledR) * (1 - enter);
-  return {r:radius, settledR, x:width / 2, y:height * centerY + (1 - enter) * height * 1.05, enter};
+  const dy = (1 - enter) * height * 1.05;
+  const scale = settledR > 0 ? radius / settledR : 1;
+  return { r: radius, settledR, settledX, settledY, x: settledX, y: settledY + dy, dy, scale, enter };
 }
 
-function drawGlobe() {
-  if (!globe) return;
-  const {r, settledR, x: cx, y: cy, enter} = globeGeometry();
-  if (enter === 0) {
-    if (!globeCleared) {
-      globe.clearRect(0, 0, width, height);
-      lastClearBox = null;
-      globeCleared = true;
-      lastGlobeKey = "";
-      for (let i = 0; i < pins.length; i += 1) {
-        if (pinShown[i] !== false) {
-          pinShown[i] = false;
-          pins[i].style.visibility = "hidden";
-          pins[i].style.pointerEvents = "none";
-          pins[i].tabIndex = -1;
-        }
-      }
-    }
-    return;
-  }
-  const activeInteraction = drag || focusTarget !== null || Math.abs(velocityLon) > 0.001 || Math.abs(velocityTilt) > 0.0001;
-  const settled = enter >= .999;
-  const globeKey = `${longitude.toFixed(3)}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${enter.toFixed(3)}:${land ? 1 : 0}`;
-  if (globeKey === lastGlobeKey) return;
-  lastGlobeKey = globeKey;
-  globeCleared = false;
+function drawGlobeCanvas(cx: number, cy: number, r: number) {
+  if (!globe || r < 1) return;
+  const drawnKey = `${longitude.toFixed(3)}:${tilt.toFixed(4)}:${r.toFixed(1)}:${cy.toFixed(1)}:${land ? 1 : 0}`;
+  if (drawnKey === lastDrawnKey) return;
+  lastDrawnKey = drawnKey;
 
   if (lastClearBox) {
     globe.clearRect(lastClearBox.x, lastClearBox.y, lastClearBox.w, lastClearBox.h);
   } else {
     globe.clearRect(0, 0, width, height);
   }
-  const clearPad = Math.ceil(r * 1.06 + 10);
+  const clearPad = Math.ceil(r + 6);
   const clearX = Math.max(0, Math.floor(cx - clearPad));
   const clearY = Math.max(0, Math.floor(cy - clearPad));
   const clearRight = Math.min(width, Math.ceil(cx + clearPad));
@@ -296,80 +242,69 @@ function drawGlobe() {
     h: Math.max(0, clearBottom - clearY)
   };
 
-  const project = (lat: number, lon: number) => {
-    const p = projectGlobe(lat, lon, longitude, tilt);
-    return {x:cx + p.x * r, y:cy - p.y * r, z:p.z};
-  };
-  const enterAlpha = range(enter, 0, .22);
+  globe.save();
+  globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.fillStyle = "#fdfdfd"; globe.fill();
+  globe.clip();
+  mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(r).translate([cx, cy]);
+  if (land) {
+    globe.fillStyle = "#dddddd"; globe.strokeStyle = "#909090"; globe.lineWidth = .8;
+    globe.beginPath(); mapPath(land); globe.fill(); globe.stroke();
+  }
+  globe.lineWidth = 1; globe.strokeStyle = "#909090";
+  for (let i = 0; i < gridBatches.length; i += 1) {
+    const batch = gridBatches[i];
+    globe.globalAlpha = batch.alpha;
+    globe.beginPath(); mapPath(batch.geometry); globe.stroke();
+  }
+  globe.restore();
+  // Outline is painted last so neither land nor clipping can soften its inner half.
+  globe.save();
+  globe.strokeStyle = "#909090"; globe.lineWidth = 1;
+  globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.stroke();
+  globe.restore();
+}
 
-  if (!settled && !activeInteraction && renderGlobeSprite(settledR)) {
-    const scale = r / spriteR;
-    const drawSize = spriteDim * scale;
-    globe.save();
-    globe.globalAlpha = enterAlpha;
-    globe.drawImage(globeSprite, cx - drawSize * .5, cy - drawSize * .5, drawSize, drawSize);
-    globe.restore();
-  } else {
-    globe.save();
-    globe.globalAlpha = enterAlpha;
-    globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.fillStyle = "#fdfdfd"; globe.fill();
-    globe.clip();
-    mapProjection.rotate([longitude, -tilt * 180 / Math.PI, 0]).scale(r).translate([cx, cy]);
-    if (land) {
-      globe.fillStyle = "#dddddd"; globe.strokeStyle = "#909090"; globe.lineWidth = .8;
-      globe.beginPath(); mapPath(land); globe.fill(); globe.stroke();
+function drawGlobe() {
+  if (!globe) return;
+  const { r, settledR, settledX, settledY, x: cx, y: cy, enter } = globeGeometry();
+  if (enter <= .94) {
+    for (let i = 0; i < pins.length; i += 1) {
+      if (pinShown[i] !== false) {
+        pinShown[i] = false;
+        pins[i].style.visibility = "hidden";
+        pins[i].style.pointerEvents = "none";
+        pins[i].tabIndex = -1;
+      }
     }
-    globe.lineWidth = 1; globe.strokeStyle = "#909090";
-    for (let i = 0; i < gridBatches.length; i += 1) {
-      const batch = gridBatches[i];
-      globe.globalAlpha = enterAlpha * batch.alpha;
-      globe.beginPath(); mapPath(batch.geometry); globe.stroke();
-    }
-    globe.restore();
-    // Outline is painted last so neither land nor clipping can soften its inner half.
-    globe.save();
-    globe.globalAlpha = enterAlpha;
-    globe.strokeStyle = "#909090"; globe.lineWidth = 1;
-    globe.beginPath(); globe.arc(cx, cy, r, 0, Math.PI * 2); globe.stroke();
-    globe.restore();
+    if (enter === 0) return;
   }
 
-  // Two short registration corners frame the globe, without intercepting pointers.
-  const cornerAlpha = range(enter, .82, 1);
-  if (cornerAlpha > 0) {
-    globe.save();
-    globe.globalAlpha = cornerAlpha;
-    globe.strokeStyle = "#909090";
-    globe.lineWidth = 1;
-    const edge = r * 1.04, corner = width < 600 ? 7 : 9;
-    globe.beginPath();
-    globe.moveTo(cx + edge - corner, cy - edge);
-    globe.lineTo(cx + edge, cy - edge);
-    globe.lineTo(cx + edge, cy - edge + corner);
-    globe.moveTo(cx - edge, cy + edge - corner);
-    globe.lineTo(cx - edge, cy + edge);
-    globe.lineTo(cx - edge + corner, cy + edge);
-    globe.stroke();
-    globe.restore();
+  // Only redraw the canvas when settled (or when land/orientation updates);
+  // during scroll rise/exit, GPU transform on <canvas class="earth"> handles
+  // translation, scaling, and opacity with zero 2D canvas repaints.
+  if (enter >= .995 || drag || focusTarget !== null) {
+    drawGlobeCanvas(settledX, settledY, settledR);
   }
 
-  pinPositions = globeLocations.map((place, i) => {
-    const p = project(place.lat, place.lon);
-    const target = p;
-    const shown = enter > .94 && p.z >= 0;
-    if (shown && (Number.isNaN(pinCoords[i].x) || Math.abs(pinCoords[i].x - target.x) >= .05 || Math.abs(pinCoords[i].y - target.y) >= .05)) {
-      pinCoords[i].x = target.x;
-      pinCoords[i].y = target.y;
-      pins[i].style.transform = `translate3d(${target.x.toFixed(2)}px, ${target.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
-    }
-    if (pinShown[i] !== shown) {
-      pinShown[i] = shown;
-      pins[i].style.visibility = shown ? "visible" : "hidden";
-      pins[i].style.pointerEvents = shown ? "auto" : "none";
-      pins[i].tabIndex = shown ? 0 : -1;
-    }
-    return target;
-  });
+  if (enter > .94) {
+    pinPositions = globeLocations.map((place, i) => {
+      const p = projectGlobe(place.lat, place.lon, longitude, tilt);
+      const target = { x: cx + p.x * r, y: cy - p.y * r, z: p.z };
+      const shown = p.z >= 0;
+      if (shown && (Number.isNaN(pinCoords[i].x) || Math.abs(pinCoords[i].x - target.x) >= .05 || Math.abs(pinCoords[i].y - target.y) >= .05)) {
+        pinCoords[i].x = target.x;
+        pinCoords[i].y = target.y;
+        pins[i].style.transform = `translate3d(${target.x.toFixed(2)}px, ${target.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
+      }
+      if (pinShown[i] !== shown) {
+        pinShown[i] = shown;
+        pins[i].style.visibility = shown ? "visible" : "hidden";
+        pins[i].style.pointerEvents = shown ? "auto" : "none";
+        pins[i].tabIndex = shown ? 0 : -1;
+      }
+      return target;
+    });
+  }
 }
 
 function updateReadout(rect: DOMRect | null) {
@@ -387,7 +322,7 @@ function updateReadout(rect: DOMRect | null) {
 }
 
 function updateScene() {
-  progress = motion.matches ? 1 : clamp(-journey.getBoundingClientRect().top / journeyScrollRange);
+  progress = motion.matches ? 1 : clamp((window.scrollY - journeyTop) / journeyScrollRange);
   // Dennis-style opening: the portrait panel slides up and away as the
   // globe rises beneath it; the brand name fades in as the panel leaves.
   const openingLeave = motion.matches ? 0 : range(progress, 0, .55);
@@ -406,25 +341,56 @@ function updateScene() {
   const worldOpacity = motion.matches ? 1 : range(progress, .44, .88);
   const copyOpacity = String(worldOpacity);
   if (copy.style.opacity !== copyOpacity) copy.style.opacity = copyOpacity;
-  copy.style.pointerEvents = "none";
-  copy.inert = worldOpacity < .9;
+  const nextCopyInert = worldOpacity < .9;
+  if (nextCopyInert !== lastCopyInert) {
+    lastCopyInert = nextCopyInert;
+    copy.inert = nextCopyInert;
+  }
   // Only controls intercept pointers; the middle remains a draggable globe.
   const copyPointer = worldOpacity > .9 ? "auto" : "none";
   if (copyPointer !== lastCopyPointer) { lastCopyPointer = copyPointer; copyControls.forEach(e => e.style.pointerEvents = copyPointer); }
-  // Enable the visible globe as it settles, independently of the later copy fade.
-  const bounds = globeGeometry(), globeReady = bounds.enter > .9;
-  if (globeReady) {
-    const globeInputBox = `${Math.round(bounds.x - bounds.r)}:${Math.round(canvasTop + bounds.y - bounds.r)}:${Math.round(bounds.r * 2)}`;
-    if (globeInputBox !== lastGlobeInputBox) {
-      lastGlobeInputBox = globeInputBox;
-      globeInput.style.left = `${bounds.x - bounds.r}px`;
-      globeInput.style.top = `${canvasTop + bounds.y - bounds.r}px`;
-      globeInput.style.width = `${bounds.r * 2}px`;
-      globeInput.style.height = `${bounds.r * 2}px`;
+
+  // GPU-composited rise & scale for the globe canvas and registration corners.
+  const bounds = globeGeometry();
+  const earthVisible = bounds.enter > 0;
+  if (earthVisible !== lastEarthVisible) {
+    lastEarthVisible = earthVisible;
+    earth.style.visibility = earthVisible ? "visible" : "hidden";
+  }
+  const nextEarthOpacity = earthVisible ? range(bounds.enter, 0, .22).toFixed(3) : "0";
+  if (nextEarthOpacity !== lastEarthOpacity) {
+    lastEarthOpacity = nextEarthOpacity;
+    earth.style.opacity = nextEarthOpacity;
+  }
+  const nextEarthTransform = !earthVisible || bounds.enter >= .995
+    ? ""
+    : `translate3d(0, ${bounds.dy.toFixed(2)}px, 0) scale(${bounds.scale.toFixed(4)})`;
+  if (nextEarthTransform !== lastEarthTransform) {
+    lastEarthTransform = nextEarthTransform;
+    earth.style.transform = nextEarthTransform;
+  }
+
+  if (globeCorners) {
+    const cornerAlpha = range(bounds.enter, .82, 1);
+    const nextCornerOpacity = cornerAlpha > 0 ? cornerAlpha.toFixed(3) : "0";
+    if (nextCornerOpacity !== lastCornerOpacity) {
+      lastCornerOpacity = nextCornerOpacity;
+      globeCorners.style.opacity = nextCornerOpacity;
+    }
+    const nextCornerTransform = cornerAlpha <= 0 || bounds.enter >= .995 ? "" : nextEarthTransform;
+    if (nextCornerTransform !== lastCornerTransform) {
+      lastCornerTransform = nextCornerTransform;
+      globeCorners.style.transform = nextCornerTransform;
     }
   }
-  globeInput.style.pointerEvents = globeReady ? "auto" : "none";
-  globeInput.tabIndex = globeReady ? 0 : -1;
+
+  // Enable the visible globe as it settles, independently of the later copy fade.
+  const globeReady = bounds.enter > .9;
+  if (globeReady !== lastGlobeReady) {
+    lastGlobeReady = globeReady;
+    globeInput.style.pointerEvents = globeReady ? "auto" : "none";
+    globeInput.tabIndex = globeReady ? 0 : -1;
+  }
 }
 
 function frame(now: number) {
@@ -450,7 +416,8 @@ function frame(now: number) {
       focusTarget = null;
     }
   }
-  if (!focusTarget && !drag && !motion.matches && progress > .90) {
+  const settled = motion.matches || progress >= .96;
+  if (!focusTarget && !drag && !motion.matches && settled) {
     const horizontal = coastStep(velocityLon, elapsed), vertical = coastStep(velocityTilt, elapsed);
     longitude += horizontal.distance;
     tilt = clamp(tilt + vertical.distance, -1.2, 1.2);
@@ -465,7 +432,7 @@ function frame(now: number) {
     !motion.matches &&
     (focusTarget !== null ||
       drag ||
-      (progress > .90 &&
+      (settled &&
         (Math.abs(velocityLon) > 0 ||
           Math.abs(velocityTilt) > 0 ||
           (!paused && gallery.hidden))));
@@ -617,9 +584,10 @@ fetch("/data/countries.json").then(r => {if (!r.ok) throw new Error("Map unavail
     type: "MultiPolygon",
     coordinates: data.features.flatMap(f => prepareGlobePolygons(f.geometry).map(p => p.coordinates))
   };
-  lastGlobeKey = "";
-  lastSpriteKey = "";
-  renderGlobeSprite(settledGlobeRadius(width, height));
+  lastDrawnKey = "";
+  if (width > 0 && height > 0) {
+    drawGlobeCanvas(width / 2, settledGlobeCenterY(width, height), settledGlobeRadius(width, height));
+  }
   dirty = true; start();
 }).catch(() => { mapStatus.hidden = false; mapStatus.textContent = "Map outlines could not load. Showing the coordinate grid."; });
 

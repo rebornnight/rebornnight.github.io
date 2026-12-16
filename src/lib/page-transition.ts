@@ -1,7 +1,8 @@
 import { pageTransitionNames } from "../config/page-transitions";
 
 // Keep native document navigation: every page's canvas, observers and listeners
-// get a fresh lifecycle. The session handoff keeps the curtain across documents.
+// get a fresh lifecycle. Inline first-paint curtain styling + session handoff
+// keep the curtain seamless across documents without any white flash.
 const curtain = document.querySelector<HTMLDialogElement>("[data-page-transition]");
 if (curtain) {
   const root = document.documentElement;
@@ -10,6 +11,8 @@ if (curtain) {
   const bottom = curtain.querySelector<HTMLElement>(".is-bottom")!;
   const words = curtain.querySelector<HTMLElement>(".page-transition-label")!;
   const label = curtain.querySelector<HTMLElement>("[data-transition-label]")!;
+  const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const CURTAIN_BG = "#141517";
   const key = "rebornnight-page-transition";
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const noMotion = () => reduced.matches || root.hasAttribute("data-reduced") || new URLSearchParams(location.search).get("motion") === "reduce";
@@ -26,6 +29,9 @@ if (curtain) {
     animations.add(animation);
     try { await animation.finished; } catch { /* Cancellation is an expected recovery path. */ }
   };
+  const setThemeColor = (color: string) => {
+    if (themeMeta) themeMeta.setAttribute("content", color);
+  };
   const clearToken = () => { try { sessionStorage.removeItem(key); } catch { /* Storage may be disabled. */ } };
   const releaseOpening = () => {
     if (!root.hasAttribute("data-opening-intro")) return;
@@ -39,9 +45,13 @@ if (curtain) {
     animations.clear();
     if (curtain.open) curtain.close();
     delete root.dataset.transitionIncoming;
+    delete root.dataset.transitionLifting;
     delete root.dataset.transitionTitle;
     delete root.dataset.transitionKeyboard;
     delete root.dataset.pageTransitioning;
+    root.style.background = "";
+    document.body.style.background = "";
+    setThemeColor("#fdfdfd");
     screen.removeAttribute("style");
     words.removeAttribute("style");
     top.removeAttribute("style");
@@ -55,7 +65,8 @@ if (curtain) {
   const show = () => {
     busy = true;
     root.dataset.pageTransitioning = "";
-    curtain.showModal();
+    setThemeColor(CURTAIN_BG);
+    if (!curtain.open) curtain.showModal();
   };
   const destination = (link: HTMLAnchorElement) => {
     if (link.download || link.hasAttribute("download") || (link.target && link.target !== "_self") || link.hasAttribute("data-no-transition")) return null;
@@ -66,24 +77,40 @@ if (curtain) {
     return routes[route] ? { url, names: routes[route] } : null;
   };
   const prefetched = new Set<string>();
-  const prefetch = (link: HTMLAnchorElement) => {
+  const prefetchUrl = (href: string) => {
     if (import.meta.env.DEV) return; // Do not cache stale HTML during live editing.
-    const next = destination(link);
-    if (!next || prefetched.has(next.url.href) || prefetched.size >= 5) return;
+    if (prefetched.has(href) || prefetched.size >= 8) return;
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (connection?.saveData) return;
-    prefetched.add(next.url.href);
+    prefetched.add(href);
     const hint = document.createElement("link");
     hint.rel = "prefetch";
     hint.as = "document";
-    hint.href = next.url.href;
+    hint.href = href;
     document.head.append(hint);
   };
-  for (const eventName of ["pointerover", "focusin"] as const) {
+  const prefetch = (link: HTMLAnchorElement) => {
+    const next = destination(link);
+    if (next) prefetchUrl(next.url.href);
+  };
+  for (const eventName of ["pointerover", "focusin", "touchstart"] as const) {
     document.addEventListener(eventName, event => {
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
       if (link && !busy) prefetch(link);
     }, { passive: true });
+  }
+  // Warm primary internal routes on idle so mobile menu taps navigate immediately.
+  const warmPrimaryRoutes = () => {
+    for (const path of ["/", "/work/", "/hobby/", "/about/"]) {
+      const url = new URL(base + path, location.origin);
+      if (url.pathname !== location.pathname) prefetchUrl(url.href);
+    }
+  };
+  if ("requestIdleCallback" in window) {
+    (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void })
+      .requestIdleCallback(warmPrimaryRoutes, { timeout: 2500 });
+  } else {
+    setTimeout(warmPrimaryRoutes, 1200);
   }
   document.addEventListener("click", event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -102,12 +129,22 @@ if (curtain) {
     prefetch(link);
     show();
     const turn = ++generation;
+    const enterCurve = innerWidth > 540 ? "14vh" : "10vh";
     watchdog = window.setTimeout(() => reset(true), 9000);
-    void animate(top, [{ height: "0vh" }, { height: "10vh" }], 400, "cubic-bezier(.64,0,.78,0)");
-    void animate(words, [{ opacity: 0, translate: "0 45px" }, { opacity: 1, translate: "0 0" }], 550, "cubic-bezier(.16,1,.3,1)", 300);
-    void animate(screen, [{ transform: "translateY(110%)" }, { transform: "translateY(0)" }], 500, "cubic-bezier(.64,0,.78,0)").then(() => {
+    void animate(top, [{ height: "0vh" }, { height: enterCurve }], 420, "cubic-bezier(.7,0,.2,1)");
+    void animate(words, [
+      { opacity: 0, transform: "translate3d(-50%, calc(-50% + 40px), 0)" },
+      { opacity: 1, transform: "translate3d(-50%, -50%, 0)" }
+    ], 520, "cubic-bezier(.16,1,.3,1)", 260);
+    void animate(screen, [
+      { transform: "translate3d(0, 118%, 0)" },
+      { transform: "translate3d(0, 0, 0)" }
+    ], 500, "cubic-bezier(.7,0,.2,1)").then(() => {
       if (turn !== generation) return;
-      // Close the sidebar only when covered; its original close handler restores scrolling.
+      // Lock the outgoing document background to the curtain color before unloading
+      // so the browser never flashes white between documents.
+      root.style.background = CURTAIN_BG;
+      document.body.style.background = CURTAIN_BG;
       document.querySelector<HTMLDialogElement>("#site-menu[open]")?.close();
       navigating = true;
       location.assign(next.url.href);
@@ -119,7 +156,7 @@ if (curtain) {
     const opening = root.hasAttribute("data-opening-intro");
     show();
     const turn = ++generation;
-    screen.style.transform = "translateY(0)";
+    screen.style.transform = "translate3d(0, 0, 0)";
     words.style.opacity = opening ? "0" : "1";
     watchdog = window.setTimeout(() => reset(), 5000);
     // Paint the destination behind the curtain before lifting it. Font loading
@@ -128,23 +165,73 @@ if (curtain) {
     if (turn !== generation) return;
     if (opening) {
       // Match the reference's quiet arrival, quick language changes and final greeting.
-      await animate(words, [{ opacity: 0, translate: "0 20px" }, { opacity: 1, translate: "0 0" }], 700, "cubic-bezier(.16,1,.3,1)", 250);
+      await animate(words, [
+        { opacity: 0, transform: "translate3d(-50%, calc(-50% + 24px), 0)" },
+        { opacity: 1, transform: "translate3d(-50%, -50%, 0)" }
+      ], 700, "cubic-bezier(.16,1,.3,1)", 250);
       for (const greeting of ["Bonjour", "Ciao", "Olá", "こんにちは", "Hallå", "Guten Tag", "你好"]) {
         if (turn !== generation) return;
         label.textContent = greeting;
-        await new Promise(resolve => setTimeout(resolve, greeting === "你好" ? 400 : 150));
+        await new Promise(resolve => setTimeout(resolve, greeting === "你好" ? 380 : 150));
       }
     } else {
-      await new Promise(resolve => setTimeout(resolve, 280));
+      await new Promise(resolve => setTimeout(resolve, 240));
     }
     if (turn !== generation) return;
     releaseOpening();
-    const curve = innerWidth > 540 ? "10vh" : "5vh";
-    void animate(words, [{ opacity: 1 }, { opacity: 0 }], 450, "linear");
-    void animate(bottom, [{ height: curve }, { height: "0vh" }], 850, "cubic-bezier(.76,0,.24,1)", 150);
+    // Release the dark first-paint backing right as the curtain starts lifting so
+    // the underlying page's true surface shows cleanly underneath the curve.
+    root.dataset.transitionLifting = "";
+    delete root.dataset.transitionIncoming;
+    root.style.background = "";
+    document.body.style.background = "";
+    const curve = innerWidth > 540 ? "14vh" : "10vh";
+    const liftEasing = "cubic-bezier(.7,0,.2,1)";
+    const settleEasing = "cubic-bezier(.22,1,.36,1)";
+
+    // Float the label upward as it fades out in lockstep with the rising curtain.
+    void animate(words, [
+      { opacity: 1, transform: "translate3d(-50%, -50%, 0)" },
+      { opacity: 0, transform: "translate3d(-50%, calc(-50% - 12vh), 0)" }
+    ], 480, "cubic-bezier(.7,0,.3,1)");
+
+    // Keep the convex bottom arc full as it sweeps up, flattening near the top.
+    void animate(bottom, [{ height: curve }, { height: "0vh" }], 820, liftEasing, 80);
+
+    // Parallax rise-in for the revealed page content (matching Dennis Snellenberg).
+    const heroOpening = document.querySelector<HTMLElement>(".opening");
+    const navBar = document.querySelector<HTMLElement>("[data-site-navigation]");
     const intro = document.querySelector<HTMLElement>(".about-intro, .page-hero-min, .writing-hero, .qr-card");
-    if (intro && !location.hash && scrollY < 40) void animate(intro, [{ translate: "0 60px" }, { translate: "0 0" }], 800, "cubic-bezier(.16,1,.3,1)");
-    await animate(screen, [{ transform: "translateY(0)" }, { transform: "translateY(-110%)" }], 800, "cubic-bezier(.76,0,.24,1)");
+    const revealTasks: Promise<void>[] = [
+      animate(screen, [
+        { transform: "translate3d(0, 0, 0)" },
+        { transform: "translate3d(0, -118%, 0)" }
+      ], 820, liftEasing)
+    ];
+    if (heroOpening && !location.hash && scrollY < 40) {
+      revealTasks.push(
+        animate(heroOpening, [
+          { transform: "translate3d(0, 20vh, 0)" },
+          { transform: "translate3d(0, 0, 0)" }
+        ], 920, settleEasing)
+      );
+      if (navBar) {
+        revealTasks.push(
+          animate(navBar, [
+            { transform: "translate3d(0, 28px, 0)" },
+            { transform: "translate3d(0, 0, 0)" }
+          ], 820, settleEasing)
+        );
+      }
+    } else if (intro && !location.hash && scrollY < 40) {
+      revealTasks.push(
+        animate(intro, [
+          { transform: "translate3d(0, 14vh, 0)" },
+          { transform: "translate3d(0, 0, 0)" }
+        ], 880, settleEasing)
+      );
+    }
+    await Promise.all(revealTasks);
     if (turn !== generation) return;
     reset();
     const target = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : document.querySelector<HTMLElement>("main h1");
@@ -165,8 +252,14 @@ if (curtain) {
     void reveal();
   });
   addEventListener("page-transition-release", () => reset());
-  // Never leave an open modal or curtain in the browser's back/forward cache.
-  addEventListener("pagehide", () => { generation++; clearTimeout(watchdog); if (curtain.open) curtain.close(); });
+  // Only close the curtain when entering bfcache; keep it covering the old document
+  // during forward navigation so the browser does not flash white while swapping pages.
+  addEventListener("pagehide", event => {
+    if (!event.persisted) return;
+    generation++;
+    clearTimeout(watchdog);
+    if (curtain.open) curtain.close();
+  });
   reduced.addEventListener("change", () => { if (reduced.matches && !navigating) reset(true); });
   if (root.hasAttribute("data-transition-incoming") && !noMotion()) void reveal();
   else reset();

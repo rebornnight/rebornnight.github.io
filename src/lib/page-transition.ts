@@ -69,15 +69,21 @@ if (curtain) {
     setThemeColor(CURTAIN_BG);
     if (!curtain.open) curtain.showModal();
   };
+  const isHomeReplay = (link: HTMLAnchorElement, url: URL, route: string) =>
+    route === "" &&
+    url.pathname === location.pathname &&
+    url.search === location.search &&
+    !url.hash &&
+    Boolean(link.closest("#site-menu, .site-identity"));
   const destination = (link: HTMLAnchorElement) => {
     if (link.download || link.hasAttribute("download") || (link.target && link.target !== "_self") || link.hasAttribute("data-no-transition")) return null;
     const url = new URL(link.href, location.href);
     if (url.origin !== location.origin) return null;
     if (base && !url.pathname.startsWith(base + "/")) return null;
     const route = url.pathname.slice(base.length).replace(/^\/|\/$/g, "");
-    const samePage = url.pathname === location.pathname && url.search === location.search;
-    if (samePage && !(route === "" && link.closest("#site-menu") && !url.hash)) return null;
-    return routes[route] ? { url, names: routes[route] } : null;
+    const replayOpening = isHomeReplay(link, url, route);
+    if (!replayOpening && url.pathname === location.pathname && url.search === location.search) return null;
+    return routes[route] ? { url, names: routes[route], replayOpening } : null;
   };
   const prefetched = new Set<string>();
   const prefetchUrl = (href: string) => {
@@ -122,9 +128,14 @@ if (curtain) {
     const next = destination(link);
     if (!next || noMotion()) return;
     if (busy) { event.preventDefault(); return; }
-    const title = next.names[root.lang === "zh-CN" ? 1 : 0];
+    const title = next.replayOpening ? "Hello" : next.names[root.lang === "zh-CN" ? 1 : 0];
     // When storage is unavailable, leave navigation entirely to the browser.
-    try { sessionStorage.setItem(key, JSON.stringify({ url: next.url.href, title, keyboard: event.detail === 0, at: Date.now() })); } catch { return; }
+    try {
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({ url: next.url.href, title, opening: next.replayOpening, keyboard: event.detail === 0, at: Date.now() })
+      );
+    } catch { return; }
     event.preventDefault();
     event.stopImmediatePropagation(); // The sidebar must not issue a second navigation.
     origin = link;
@@ -135,10 +146,14 @@ if (curtain) {
     const enterCurve = innerWidth > 540 ? "14vh" : "10vh";
     watchdog = window.setTimeout(() => reset(true), 9000);
     void animate(top, [{ height: "0vh" }, { height: enterCurve }], 420, "cubic-bezier(.7,0,.2,1)");
-    void animate(words, [
-      { opacity: 0, transform: "translate3d(-50%, calc(-50% + 40px), 0)" },
-      { opacity: 1, transform: "translate3d(-50%, -50%, 0)" }
-    ], 520, "cubic-bezier(.16,1,.3,1)", 260);
+    if (next.replayOpening) {
+      words.style.opacity = "0";
+    } else {
+      void animate(words, [
+        { opacity: 0, transform: "translate3d(-50%, calc(-50% + 40px), 0)" },
+        { opacity: 1, transform: "translate3d(-50%, -50%, 0)" }
+      ], 520, "cubic-bezier(.16,1,.3,1)", 260);
+    }
     void animate(screen, [
       { transform: "translate3d(0, 118%, 0)" },
       { transform: "translate3d(0, 0, 0)" }
@@ -208,7 +223,9 @@ if (curtain) {
     const heroPortrait = document.querySelector<HTMLElement>(".hero-portrait");
     const heroTextLayers = [...document.querySelectorAll<HTMLElement>(".hero-marquee, .hero-role, .hero-globe-icon")];
     const navBar = document.querySelector<HTMLElement>("[data-site-navigation]");
-    const intro = document.querySelector<HTMLElement>(".about-intro, .page-hero-min, .writing-hero, .qr-card");
+    const pageLayers = [...document.querySelectorAll<HTMLElement>(
+      "main#main-content > .about-page > .about-light, main#main-content > :not(.about-page)"
+    )];
     const revealTasks: Promise<void>[] = [
       animate(screen, [
         { transform: "translate3d(0, 0, 0)" },
@@ -240,13 +257,23 @@ if (curtain) {
           ], 1100, settleEasing)
         );
       }
-    } else if (intro && !location.hash && scrollY < 40) {
-      revealTasks.push(
-        animate(intro, [
-          { transform: "translate3d(0, 14vh, 0)" },
-          { transform: "translate3d(0, 0, 0)" }
-        ], 880, settleEasing)
-      );
+    } else if (pageLayers.length && !location.hash && scrollY < 40) {
+      pageLayers.forEach(layer => {
+        revealTasks.push(
+          animate(layer, [
+            { transform: "translate3d(0, 26vh, 0)" },
+            { transform: "translate3d(0, 0, 0)" }
+          ], 1300, settleEasing)
+        );
+      });
+      if (navBar) {
+        revealTasks.push(
+          animate(navBar, [
+            { transform: "translate3d(0, 32px, 0)" },
+            { transform: "translate3d(0, 0, 0)" }
+          ], 1100, settleEasing)
+        );
+      }
     }
     await Promise.all(revealTasks);
     if (turn !== generation) return;

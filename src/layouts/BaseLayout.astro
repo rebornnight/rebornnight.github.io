@@ -128,7 +128,10 @@ const structuredData = {
       const handoff = Boolean(pending && samePath(pending.url, location.href) && Date.now() - pending.at < 20000);
       let opening = false;
       try {
-        opening = root.hasAttribute('data-home-page') && !reloading && !handoff && !location.hash && !sessionStorage.getItem('rebornnight-opening-seen');
+        opening = root.hasAttribute('data-home-page') && (
+          (handoff && Boolean(pending.opening)) ||
+          (!reloading && !handoff && !location.hash && !sessionStorage.getItem('rebornnight-opening-seen'))
+        );
         if (root.hasAttribute('data-home-page')) sessionStorage.setItem('rebornnight-opening-seen', '1');
       } catch { /* Skip the optional greeting if session storage is unavailable. */ }
       if (!reduced && (opening || !root.hasAttribute('data-home-page') || handoff)) {
@@ -216,6 +219,10 @@ const structuredData = {
       html[data-transition-incoming] .hero-globe-icon {
         transform: translate3d(0, 32vh, 0);
       }
+      html[data-transition-incoming]:not([data-home-page]) main#main-content > .about-page > .about-light,
+      html[data-transition-incoming]:not([data-home-page]) main#main-content > :not(.about-page) {
+        transform: translate3d(0, 26vh, 0);
+      }
       @media (prefers-reduced-motion: reduce) {
         html[data-transition-incoming],
         html[data-transition-incoming] body { background: #fdfdfd !important; }
@@ -223,7 +230,9 @@ const structuredData = {
         html[data-transition-incoming] .hero-portrait { translate: none; }
         html[data-transition-incoming] .hero-marquee,
         html[data-transition-incoming] .hero-role,
-        html[data-transition-incoming] .hero-globe-icon { transform: none; }
+        html[data-transition-incoming] .hero-globe-icon,
+        html[data-transition-incoming]:not([data-home-page]) main#main-content > .about-page > .about-light,
+        html[data-transition-incoming]:not([data-home-page]) main#main-content > :not(.about-page) { transform: none; }
       }
     </style>
     <script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData)} />

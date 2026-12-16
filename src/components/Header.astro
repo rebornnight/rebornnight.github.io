@@ -15,7 +15,7 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
 <header class:list={["site-navigation", { "is-home": home }]} data-site-navigation>
   <a class="site-identity" href="/" aria-label="rebornnight home">
     <img src="/rebornnight-avatar.png" alt="" width="36" height="36" />
-    <span class="site-identity-name" data-identity-name={home || undefined}>rebornnight<span class="site-identity-dot">.</span></span><span class="site-identity-code" data-preserve-language>© Code by rebornnight</span>
+    <span class="site-identity-name" data-identity-name={home || undefined}>rebornnight<span class="site-identity-dot">.</span></span>
   </a>
   <nav class="site-nav-links" aria-label="Main navigation">
     {nav.map(item => <a href={item.href} aria-current={active(item.href) ? "page" : undefined}>{item.label}</a>)}
@@ -45,12 +45,9 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
   .menu-language-row { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 20px; border-bottom: 1px solid rgba(255, 255, 255, 0.18); }
 
   .site-navigation { position: absolute; z-index: 45; top: 0; left: 0; width: 100%; min-height: 76px; padding: 20px 3%; display: flex; align-items: center; justify-content: space-between; gap: 24px; pointer-events: none; color: var(--ink); }
-  .site-navigation.is-home { position: fixed; }
   .site-identity { display: flex; align-items: center; gap: 10px; font: 600 21px "Poppins", var(--sans); pointer-events: auto; transition: opacity .25s; }
   .site-identity img { display: block; width: 36px; height: 36px; border-radius: 50%; background: #fdfdfdb8; box-shadow: 0 0 0 1px #0f0f0f24; object-fit: cover; }
   .site-identity-dot { color: var(--accent); }
-  :global(html.js) .is-home .site-identity-name { opacity: 0; }
-  :global(html.js) .is-home.is-condensed .site-identity-name { opacity: 1; }
   .site-nav-links { margin-left: auto; display: flex; align-items: center; gap: 28px; font: 400 13px/1.5 "Helvetica Neue", Arial, var(--sans); pointer-events: auto; will-change: transform, opacity; }
   .site-nav-links a { position: relative; padding-block: 10px; color: #555; transition: color .2s; }
   .site-nav-links a:hover, .site-nav-links a[aria-current] { color: #0f0f0f; }
@@ -137,13 +134,11 @@ const active = (href: string) => href === "/" ? pathname === "/" : href.startsWi
   @media (prefers-reduced-motion: reduce) { .site-navigation *, .site-menu, .site-menu * { animation: none !important; transition: none !important; } }
   :global(html[data-reduced]) :is(.site-navigation *, .site-menu, .site-menu *) { animation: none !important; transition: none !important; }
 
-  /* Homepage opening state: white "© Code by rebornnight" + white Menu over
-     the portrait, swapping back to avatar/name once condensed. */
-  .site-identity-code { display: none; }
-  .site-navigation.is-home:not(.is-condensed) .site-identity-code { display: block; color: #fdfdfd; font: 400 16px/1.2 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.01em; white-space: nowrap; }
-  .site-navigation.is-home:not(.is-condensed) .site-identity img,
-  .site-navigation.is-home:not(.is-condensed) .site-identity-name { display: none; }
-  .site-navigation.is-home:not(.is-condensed) .site-menu-word { color: #fdfdfd; }
-  .site-navigation.is-home:not(.is-condensed) .site-nav-links a { color: #fdfdfd; }
-  .site-navigation.is-home:not(.is-condensed) .language-switch { color: #fdfdfd; }
+  /* Homepage opening state: white avatar + name + Menu over the portrait;
+     scrolls away naturally with the hero (no fixed identity below). */
+  .site-navigation.is-home { color: #fdfdfd; }
+  .site-navigation.is-home .site-identity img { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28); }
+  .site-navigation.is-home .site-menu-word { color: #fdfdfd; }
+  .site-navigation.is-home .site-nav-links a { color: #fdfdfd; }
+  .site-navigation.is-home .language-switch { color: #fdfdfd; }
 </style>

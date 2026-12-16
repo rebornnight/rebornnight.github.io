@@ -146,7 +146,7 @@ if (navigation && menu) {
     navigation.classList.toggle("is-dark", !!footer && footerNear && footer.getBoundingClientRect().top < 65);
     links.inert = condensed || isMobile;
     if (wordToggle) wordToggle.inert = condensed || !isMobile;
-    identity.inert = condensed && !home;
+    identity.inert = condensed;
 
     toggleTarget = condensed;
     if (!toggleInitialized) {

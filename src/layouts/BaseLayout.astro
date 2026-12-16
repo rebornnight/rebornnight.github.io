@@ -118,7 +118,14 @@ const structuredData = {
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).get('motion') === 'reduce';
       const root = document.documentElement;
       const reloading = performance.getEntriesByType('navigation')[0]?.type === 'reload';
-      const handoff = !reloading && pending && pending.url === location.href && Date.now() - pending.at < 20000;
+      const samePath = (a, b) => {
+        try {
+          const ua = new URL(a, location.href);
+          const ub = new URL(b, location.href);
+          return ua.origin === ub.origin && ua.pathname.replace(/\/+$/, '') === ub.pathname.replace(/\/+$/, '');
+        } catch { return a === b; }
+      };
+      const handoff = !reloading && pending && samePath(pending.url, location.href) && Date.now() - pending.at < 20000;
       let opening = false;
       try {
         opening = root.hasAttribute('data-home-page') && !reloading && !handoff && !location.hash && !sessionStorage.getItem('rebornnight-opening-seen');
@@ -131,6 +138,8 @@ const structuredData = {
           ? String(pending.title).slice(0, 40)
           : (root.lang === 'zh-CN' ? root.dataset.pageNameZh : root.dataset.pageNameEn);
         if (handoff && pending.keyboard) root.dataset.transitionKeyboard = '';
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.setAttribute('content', '#141517');
         // Greet once per tab; reloads skip the opening, internal links keep their page title.
         // Fail open if a module cannot load.
         setTimeout(() => {
@@ -147,6 +156,73 @@ const structuredData = {
         }, 6000);
       }
     </script>
+    <style is:inline>
+      /* First-paint curtain lock: prevents any white flash before external stylesheets load. */
+      html[data-transition-incoming],
+      html[data-transition-incoming] body {
+        background: #141517 !important;
+      }
+      html[data-transition-incoming] .page-transition {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        width: 100%;
+        height: 100dvh;
+        max-width: none;
+        max-height: none;
+        overflow: hidden;
+        background: transparent;
+      }
+      html[data-transition-incoming] .page-transition-screen {
+        position: absolute;
+        inset: 0;
+        background: #141517;
+        transform: translate3d(0, 0, 0);
+      }
+      html[data-transition-incoming] .page-transition-label {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        margin: 0;
+        transform: translate3d(-50%, -50%, 0);
+        display: flex;
+        align-items: center;
+        gap: .45em;
+        white-space: nowrap;
+        color: #fdfdfd;
+        font: 400 clamp(36px, 5vw, 68px)/1.2 "Helvetica Neue", Arial, sans-serif;
+        letter-spacing: -.025em;
+        opacity: 1;
+      }
+      html[data-transition-incoming] .page-transition-label > span:first-child {
+        flex: 0 0 auto;
+        width: .16em;
+        height: .16em;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      html[data-opening-intro] .page-transition-label {
+        opacity: 0;
+      }
+      html[data-transition-incoming] .opening {
+        transform: translate3d(0, 20vh, 0);
+      }
+      html[data-transition-incoming] .hero-portrait,
+      html[data-transition-lifting] .hero-portrait {
+        animation: none !important;
+        transform: scale(var(--portrait-scale, 1.1));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html[data-transition-incoming],
+        html[data-transition-incoming] body { background: #fdfdfd !important; }
+        html[data-transition-incoming] .page-transition { display: none; }
+        html[data-transition-incoming] .opening { transform: none; }
+      }
+    </style>
     <script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData)} />
   </head>
   <body data-native-scroll={nativeScroll || undefined}>

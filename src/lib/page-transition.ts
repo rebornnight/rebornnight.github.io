@@ -210,12 +210,12 @@ if (curtain) {
       ], 820, liftEasing)
     ];
     if (heroTextLayers.length && !location.hash && scrollY < 40) {
-      heroTextLayers.forEach((layer, index) => {
+      heroTextLayers.forEach(layer => {
         revealTasks.push(
           animate(layer, [
-            { transform: "translate3d(0, 22vh, 0)" },
+            { transform: "translate3d(0, 18vh, 0)" },
             { transform: "translate3d(0, 0, 0)" }
-          ], 920, settleEasing, index === 0 ? 0 : 40)
+          ], 950, settleEasing)
         );
       });
       if (navBar) {

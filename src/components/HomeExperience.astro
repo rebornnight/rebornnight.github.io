@@ -252,12 +252,10 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
   :global(.hero-signal) { position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none; opacity:var(--hero-fade,1); }
 
   /* Dennis-style portrait opening: full-bleed photo, scrolling name marquee,
-     role line bottom-left, wireframe globe bottom-right. The whole opening
-     slides up on scroll (see updateScene) to reveal the globe stage. */
+     role line bottom-left, wireframe globe bottom-right. */
   .opening { background: #a9a9a9; overflow: clip; contain: layout paint; will-change: transform; backface-visibility: hidden; }
   .opening::after { display: none; }
-  .hero-portrait { --portrait-scale: 1.1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; animation: hero-portrait-in 1.4s cubic-bezier(.22,1,.36,1) both; }
-  @keyframes hero-portrait-in { from { transform: scale(calc(var(--portrait-scale) * 1.1)); } to { transform: scale(var(--portrait-scale)); } }
+  .hero-portrait { --portrait-scale: 1.1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; transform: scale(var(--portrait-scale)); }
   .hero-marquee { position: absolute; left: 0; right: 0; bottom: 18svh; overflow-x: clip; overflow-y: visible; color: #fdfdfd; pointer-events: none; }
   .hero-marquee-track { display: flex; width: max-content; animation: hero-marquee 30s linear infinite; will-change: transform; backface-visibility: hidden; }
   .hero-marquee-track span { display: inline-block; padding-bottom: .04em; font: 500 clamp(150px, 17.5vw, 300px)/1.18 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.03em; white-space: nowrap; }

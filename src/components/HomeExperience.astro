@@ -130,6 +130,7 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
     .hero-meta { right: 16px; left: 16px; justify-content: flex-end; }
   }
   @media(prefers-reduced-motion: reduce) { :global(.hero-word .strip) { animation: none !important; --strip-reveal: -3% !important; } }
+  :global(html[data-reduced]) .hero-word .strip { animation: none !important; --strip-reveal: -3% !important; }
   .globe-readout { position: absolute; left: var(--world-left); bottom: 14%; display: grid; gap: 6px; color: #727272; font: clamp(12px, .9vw, 17px)/1.5 "Chivo Mono", var(--mono); font-variant-numeric: tabular-nums; }
   .globe-readout span { display: grid; grid-template-columns: 3ch max-content; column-gap: 1ch; }
   .globe-readout b { font-weight: 400; color: #252525; }
@@ -252,11 +253,10 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
   :global(.hero-signal) { position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none; opacity:var(--hero-fade,1); }
 
   /* Dennis-style portrait opening: full-bleed photo, scrolling name marquee,
-     role line bottom-left, wireframe globe bottom-right. The whole opening
-     slides up on scroll (see updateScene) to reveal the globe stage. */
+     role line bottom-left, wireframe globe bottom-right. */
   .opening { background: #a9a9a9; overflow: clip; contain: layout paint; will-change: transform; backface-visibility: hidden; }
   .opening::after { display: none; }
-  .hero-portrait { --portrait-scale: 1.06; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; transform: scale(var(--portrait-scale)); }
+  .hero-portrait { --portrait-scale: 1.1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; transform-origin: 50% 30%; transform: scale(var(--portrait-scale)); }
   .hero-marquee { position: absolute; left: 0; right: 0; bottom: 18svh; overflow-x: clip; overflow-y: visible; color: #fdfdfd; pointer-events: none; }
   .hero-marquee-track { display: flex; width: max-content; animation: hero-marquee 30s linear infinite; will-change: transform; backface-visibility: hidden; }
   .hero-marquee-track span { display: inline-block; padding-bottom: .04em; font: 500 clamp(150px, 17.5vw, 300px)/1.18 "Helvetica Neue", Arial, var(--sans); letter-spacing: -.03em; white-space: nowrap; }
@@ -268,7 +268,7 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
   .opening.is-offscreen :global(.wire-globe-wrap),
   .opening.is-offscreen :global(.wire-globe-wrap i) { animation-play-state: paused; }
   @media(max-width: 759px) {
-    .hero-portrait { --portrait-scale: 1.06; object-position: center 18%; }
+    .hero-portrait { --portrait-scale: 1.32; object-position: center 12%; }
     .hero-marquee { bottom: 24svh; }
     .hero-marquee-track span { font-size: 33vw; }
     .hero-role { left: 6%; bottom: 6.5svh; }

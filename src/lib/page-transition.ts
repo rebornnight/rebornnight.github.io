@@ -52,6 +52,7 @@ if (curtain) {
     root.style.background = "";
     document.body.style.background = "";
     setThemeColor("#fdfdfd");
+    curtain.style.pointerEvents = "";
     screen.removeAttribute("style");
     words.removeAttribute("style");
     top.removeAttribute("style");
@@ -129,7 +130,7 @@ if (curtain) {
     prefetch(link);
     show();
     const turn = ++generation;
-    const enterCurve = innerWidth > 540 ? "14vh" : "10vh";
+    const enterCurve = innerWidth > 540 ? "14vh" : "9vh";
     watchdog = window.setTimeout(() => reset(true), 9000);
     void animate(top, [{ height: "0vh" }, { height: enterCurve }], 420, "cubic-bezier(.7,0,.2,1)");
     void animate(words, [
@@ -185,21 +186,23 @@ if (curtain) {
     delete root.dataset.transitionIncoming;
     root.style.background = "";
     document.body.style.background = "";
-    const curve = innerWidth > 540 ? "14vh" : "10vh";
+    curtain.style.pointerEvents = "none";
+    const curve = innerWidth > 540 ? "14vh" : "9vh";
     const liftEasing = "cubic-bezier(.7,0,.2,1)";
-    const settleEasing = "cubic-bezier(.22,1,.36,1)";
+    const settleEasing = "cubic-bezier(.16,1,.3,1)";
 
-    // Float the label upward as it fades out in lockstep with the rising curtain.
+    // Ride the label upward toward the top edge with the rising curtain as it fades.
     void animate(words, [
       { opacity: 1, transform: "translate3d(-50%, -50%, 0)" },
-      { opacity: 0, transform: "translate3d(-50%, calc(-50% - 12vh), 0)" }
-    ], 480, "cubic-bezier(.7,0,.3,1)");
+      { opacity: 0.9, transform: "translate3d(-50%, calc(-50% - 14vh), 0)", offset: 0.35 },
+      { opacity: 0, transform: "translate3d(-50%, calc(-50% - 44vh), 0)" }
+    ], 620, liftEasing);
 
     // Keep the convex bottom arc full as it sweeps up, flattening near the top.
-    void animate(bottom, [{ height: curve }, { height: "0vh" }], 820, liftEasing, 80);
+    void animate(bottom, [{ height: curve }, { height: "0vh" }], 820, liftEasing, 60);
 
-    // Parallax rise-in for foreground text/UI only (keeping the hero portrait fixed,
-    // matching Dennis Snellenberg's reference reveal).
+    // Parallax rise-in for foreground text/UI only (keeping the hero portrait fixed)
+    // with a long Expo-out coasting tail after the curtain exits, matching Dennis.
     const heroTextLayers = [...document.querySelectorAll<HTMLElement>(".hero-marquee, .hero-role, .hero-globe-icon")];
     const navBar = document.querySelector<HTMLElement>("[data-site-navigation]");
     const intro = document.querySelector<HTMLElement>(".about-intro, .page-hero-min, .writing-hero, .qr-card");
@@ -213,17 +216,17 @@ if (curtain) {
       heroTextLayers.forEach(layer => {
         revealTasks.push(
           animate(layer, [
-            { transform: "translate3d(0, 18vh, 0)" },
+            { transform: "translate3d(0, 34vh, 0)" },
             { transform: "translate3d(0, 0, 0)" }
-          ], 950, settleEasing)
+          ], 1300, settleEasing)
         );
       });
       if (navBar) {
         revealTasks.push(
           animate(navBar, [
-            { transform: "translate3d(0, 24px, 0)" },
+            { transform: "translate3d(0, 32px, 0)" },
             { transform: "translate3d(0, 0, 0)" }
-          ], 820, settleEasing)
+          ], 1100, settleEasing)
         );
       }
     } else if (intro && !location.hash && scrollY < 40) {

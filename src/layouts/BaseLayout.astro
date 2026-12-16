@@ -211,7 +211,7 @@ const structuredData = {
       html[data-transition-incoming] .hero-marquee,
       html[data-transition-incoming] .hero-role,
       html[data-transition-incoming] .hero-globe-icon {
-        transform: translate3d(0, 18vh, 0);
+        transform: translate3d(0, 34vh, 0);
       }
       @media (prefers-reduced-motion: reduce) {
         html[data-transition-incoming],
@@ -277,6 +277,7 @@ const structuredData = {
         // Optional scrolling must never block content or the rest of the page.
         import("lenis").then(({ default: Lenis }) => {
           const lenis = new Lenis({ lerp: .1, anchors: true });
+          (window as Window & { __lenis?: typeof lenis }).__lenis = lenis;
           let lenisRaf = 0;
           const raf = (time: number) => {
             if (document.hidden) { lenisRaf = 0; return; }

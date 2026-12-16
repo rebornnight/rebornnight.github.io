@@ -216,8 +216,22 @@ if (navigation && menu) {
       const normalNavigation = !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && link.target !== "_blank";
       if (normalNavigation) {
         event.preventDefault();
-        destination = href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
-        void closeMenu(() => location.assign(href));
+        event.stopPropagation();
+        const targetEl = href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+        destination = targetEl;
+        void closeMenu(() => {
+          if (targetEl) {
+            if (location.hash !== href) history.replaceState(null, "", href);
+            const lenis = (window as Window & { __lenis?: { scrollTo: (t: HTMLElement, opts?: { duration?: number }) => void } }).__lenis;
+            if (lenis && !isReducedMotion()) {
+              lenis.scrollTo(targetEl, { duration: 1.25 });
+            } else {
+              targetEl.scrollIntoView({ behavior: isReducedMotion() ? "instant" : "smooth" });
+            }
+          } else {
+            location.assign(href);
+          }
+        });
       }
     } else if (target?.hasAttribute("data-menu-dismiss")) {
       void closeMenu();

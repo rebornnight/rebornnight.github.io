@@ -72,9 +72,11 @@ if (curtain) {
   const destination = (link: HTMLAnchorElement) => {
     if (link.download || link.hasAttribute("download") || (link.target && link.target !== "_self") || link.hasAttribute("data-no-transition")) return null;
     const url = new URL(link.href, location.href);
-    if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search)) return null;
+    if (url.origin !== location.origin) return null;
     if (base && !url.pathname.startsWith(base + "/")) return null;
     const route = url.pathname.slice(base.length).replace(/^\/|\/$/g, "");
+    const samePage = url.pathname === location.pathname && url.search === location.search;
+    if (samePage && !(route === "" && link.closest("#site-menu") && !url.hash)) return null;
     return routes[route] ? { url, names: routes[route] } : null;
   };
   const prefetched = new Set<string>();
@@ -130,7 +132,7 @@ if (curtain) {
     prefetch(link);
     show();
     const turn = ++generation;
-    const enterCurve = innerWidth > 540 ? "14vh" : "9vh";
+    const enterCurve = innerWidth > 540 ? "14vh" : "10vh";
     watchdog = window.setTimeout(() => reset(true), 9000);
     void animate(top, [{ height: "0vh" }, { height: enterCurve }], 420, "cubic-bezier(.7,0,.2,1)");
     void animate(words, [
@@ -201,8 +203,9 @@ if (curtain) {
     // Keep the convex bottom arc full as it sweeps up, flattening near the top.
     void animate(bottom, [{ height: curve }, { height: "0vh" }], 820, liftEasing, 60);
 
-    // Parallax rise-in for foreground text/UI only (keeping the hero portrait fixed)
-    // with a long Expo-out coasting tail after the curtain exits, matching Dennis.
+    // Parallax rise-in matching Dennis: portrait rises subtly (14vh, no zoom)
+    // while foreground text/UI rises further (32vh) with a long Expo-out tail.
+    const heroPortrait = document.querySelector<HTMLElement>(".hero-portrait");
     const heroTextLayers = [...document.querySelectorAll<HTMLElement>(".hero-marquee, .hero-role, .hero-globe-icon")];
     const navBar = document.querySelector<HTMLElement>("[data-site-navigation]");
     const intro = document.querySelector<HTMLElement>(".about-intro, .page-hero-min, .writing-hero, .qr-card");
@@ -213,10 +216,18 @@ if (curtain) {
       ], 820, liftEasing)
     ];
     if (heroTextLayers.length && !location.hash && scrollY < 40) {
+      if (heroPortrait) {
+        revealTasks.push(
+          animate(heroPortrait, [
+            { translate: "0 14vh" },
+            { translate: "0 0" }
+          ], 1250, settleEasing)
+        );
+      }
       heroTextLayers.forEach(layer => {
         revealTasks.push(
           animate(layer, [
-            { transform: "translate3d(0, 34vh, 0)" },
+            { transform: "translate3d(0, 32vh, 0)" },
             { transform: "translate3d(0, 0, 0)" }
           ], 1300, settleEasing)
         );

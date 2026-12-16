@@ -208,8 +208,10 @@ const structuredData = {
       html[data-opening-intro] .page-transition-label {
         opacity: 0;
       }
-      html[data-transition-incoming] .opening {
-        transform: translate3d(0, 20vh, 0);
+      html[data-transition-incoming] .hero-marquee,
+      html[data-transition-incoming] .hero-role,
+      html[data-transition-incoming] .hero-globe-icon {
+        transform: translate3d(0, 22vh, 0);
       }
       html[data-transition-incoming] .hero-portrait,
       html[data-transition-lifting] .hero-portrait {
@@ -220,7 +222,9 @@ const structuredData = {
         html[data-transition-incoming],
         html[data-transition-incoming] body { background: #fdfdfd !important; }
         html[data-transition-incoming] .page-transition { display: none; }
-        html[data-transition-incoming] .opening { transform: none; }
+        html[data-transition-incoming] .hero-marquee,
+        html[data-transition-incoming] .hero-role,
+        html[data-transition-incoming] .hero-globe-icon { transform: none; }
       }
     </style>
     <script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData)} />

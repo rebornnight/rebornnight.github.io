@@ -198,8 +198,9 @@ if (curtain) {
     // Keep the convex bottom arc full as it sweeps up, flattening near the top.
     void animate(bottom, [{ height: curve }, { height: "0vh" }], 820, liftEasing, 80);
 
-    // Parallax rise-in for the revealed page content (matching Dennis Snellenberg).
-    const heroOpening = document.querySelector<HTMLElement>(".opening");
+    // Parallax rise-in for foreground text/UI only (keeping the hero portrait fixed,
+    // matching Dennis Snellenberg's reference reveal).
+    const heroTextLayers = [...document.querySelectorAll<HTMLElement>(".hero-marquee, .hero-role, .hero-globe-icon")];
     const navBar = document.querySelector<HTMLElement>("[data-site-navigation]");
     const intro = document.querySelector<HTMLElement>(".about-intro, .page-hero-min, .writing-hero, .qr-card");
     const revealTasks: Promise<void>[] = [
@@ -208,17 +209,19 @@ if (curtain) {
         { transform: "translate3d(0, -118%, 0)" }
       ], 820, liftEasing)
     ];
-    if (heroOpening && !location.hash && scrollY < 40) {
-      revealTasks.push(
-        animate(heroOpening, [
-          { transform: "translate3d(0, 20vh, 0)" },
-          { transform: "translate3d(0, 0, 0)" }
-        ], 920, settleEasing)
-      );
+    if (heroTextLayers.length && !location.hash && scrollY < 40) {
+      heroTextLayers.forEach((layer, index) => {
+        revealTasks.push(
+          animate(layer, [
+            { transform: "translate3d(0, 22vh, 0)" },
+            { transform: "translate3d(0, 0, 0)" }
+          ], 920, settleEasing, index === 0 ? 0 : 40)
+        );
+      });
       if (navBar) {
         revealTasks.push(
           animate(navBar, [
-            { transform: "translate3d(0, 28px, 0)" },
+            { transform: "translate3d(0, 24px, 0)" },
             { transform: "translate3d(0, 0, 0)" }
           ], 820, settleEasing)
         );

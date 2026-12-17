@@ -126,13 +126,16 @@ const structuredData = {
         } catch { return a === b; }
       };
       const handoff = Boolean(pending && samePath(pending.url, location.href) && Date.now() - pending.at < 20000);
+      const internalReferrer = (() => {
+        try { return Boolean(document.referrer) && new URL(document.referrer).origin === location.origin; } catch { return false; }
+      })();
       let opening = false;
       try {
         opening = root.hasAttribute('data-home-page') && (
           (handoff && Boolean(pending.opening)) ||
-          (!reloading && !handoff && !location.hash && !sessionStorage.getItem('rebornnight-opening-seen'))
+          (!reloading && !handoff && !internalReferrer && !location.hash && !sessionStorage.getItem('rebornnight-opening-seen'))
         );
-        if (root.hasAttribute('data-home-page')) sessionStorage.setItem('rebornnight-opening-seen', '1');
+        sessionStorage.setItem('rebornnight-opening-seen', '1');
       } catch { /* Skip the optional greeting if session storage is unavailable. */ }
       if (!reduced && (opening || !root.hasAttribute('data-home-page') || handoff)) {
         if (opening) root.dataset.openingIntro = '';

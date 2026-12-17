@@ -2,6 +2,7 @@
 import Header from "./Header.astro";
 import WireframeGlobe from "./WireframeGlobe.astro";
 import { HERO_PORTRAIT } from "../data/hero-portrait";
+import { HERO_PORTRAIT_MOBILE } from "../data/hero-portrait-mobile";
 ---
 
     <a class="skip" href="#guide">Skip to directory</a>
@@ -9,7 +10,7 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
       <section class="journey" data-journey aria-labelledby="journey-title">
         <div class="stage" data-stage>
           <div class="opening" data-opening>
-            <img class="hero-portrait" src={HERO_PORTRAIT} alt="rebornnight portrait" fetchpriority="high" decoding="async" draggable="false" />
+            <picture class="hero-portrait-picture"><source media="(max-width: 759px)" srcset={HERO_PORTRAIT_MOBILE} /><img class="hero-portrait" src={HERO_PORTRAIT} alt="rebornnight portrait" fetchpriority="high" decoding="async" draggable="false" /></picture>
             <h1 id="journey-title" class="sr-only">rebornnight: born in 2007, exploring life beyond school through personal experiments with AI</h1>
             <div class="hero-marquee" aria-hidden="true" data-preserve-language><div class="hero-marquee-track" data-marquee-track><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span><span>rebornnight&nbsp;—&nbsp;</span></div></div>
             <div class="hero-role" data-preserve-language>
@@ -268,7 +269,7 @@ import { HERO_PORTRAIT } from "../data/hero-portrait";
   .opening.is-offscreen :global(.wire-globe-wrap),
   .opening.is-offscreen :global(.wire-globe-wrap i) { animation-play-state: paused; }
   @media(max-width: 759px) {
-    .hero-portrait { --portrait-scale: 1.32; object-position: center 12%; }
+    .hero-portrait { --portrait-scale: 1.02; object-position: center 16%; }
     .hero-marquee { bottom: 24svh; }
     .hero-marquee-track span { font-size: 33vw; }
     .hero-role { left: 6%; bottom: 6.5svh; }
